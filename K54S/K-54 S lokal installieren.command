@@ -1,10 +1,10 @@
 #!/bin/bash
 # =============================================================================
-#  K-54 S – nur fuer DIESEN Mac bauen und installieren (zum Testen, nicht oeffentlich)
+#  K-54 Synth – nur fuer DIESEN Mac bauen und installieren (zum Testen, nicht oeffentlich)
 #  Doppelklick im Finder. Installiert fuer deinen Benutzer, kein Passwort noetig:
-#    ~/Library/Audio/Plug-Ins/Components/K-54 S.component   (Logic / GarageBand)
-#    ~/Library/Audio/Plug-Ins/VST3/K-54 S.vst3              (Komplete Kontrol / Ableton)
-#    ~/Applications/K-54 S.app                              (ohne DAW)
+#    ~/Library/Audio/Plug-Ins/Components/K-54 Synth.component   (Logic / GarageBand)
+#    ~/Library/Audio/Plug-Ins/VST3/K-54 Synth.vst3              (Komplete Kontrol / Ableton)
+#    ~/Applications/K-54 Synth.app                              (ohne DAW)
 # =============================================================================
 cd "$(dirname "$0")"
 ROOT="$(pwd)"
@@ -13,7 +13,7 @@ exec > >(tee "$LOG") 2>&1
 set -e
 
 echo ""
-echo "  KELLER54 · K-54 S · lokale Test-Installation"
+echo "  KELLER54 · K-54 Synth · lokale Test-Installation"
 echo "  ------------------------------------------"
 
 # ---------- Werkzeuge
@@ -48,7 +48,7 @@ echo "==> Kompilieren (beim ersten Mal 5–10 Minuten, danach deutlich schneller
 cmake -B "$BUILD" -DCMAKE_BUILD_TYPE=Release -DK55_COPY_AFTER_BUILD=OFF -DK55_NATIVE_ONLY=ON >/dev/null
 cmake --build "$BUILD" --config Release -j "$(sysctl -n hw.ncpu)"
 
-for B in "AU/K-54 S.component" "VST3/K-54 S.vst3" "Standalone/K-54 S.app"; do
+for B in "AU/K-54 Synth.component" "VST3/K-54 Synth.vst3" "Standalone/K-54 Synth.app"; do
   [ -d "$ART/$B" ] || { echo "Fehler: $B wurde nicht gebaut (siehe $LOG)"; read -n 1 -s -r -p "Taste druecken ..."; exit 1; }
 done
 
@@ -56,13 +56,14 @@ done
 echo "==> Installieren"
 COMP="$HOME/Library/Audio/Plug-Ins/Components"; VST="$HOME/Library/Audio/Plug-Ins/VST3"; APPS="$HOME/Applications"
 mkdir -p "$COMP" "$VST" "$APPS"
-rm -rf "$COMP/K-54 S.component" "$VST/K-54 S.vst3" "$APPS/K-54 S.app"
+rm -rf "$COMP/K-54 Synth.component" "$VST/K-54 Synth.vst3" "$APPS/K-54 Synth.app"
 # alter Arbeitsname K-55 weg
+rm -rf "$COMP/K-54 S.component" "$VST/K-54 S.vst3" "$APPS/K-54 S.app"
 rm -rf "$COMP/K-55.component" "$VST/K-55.vst3" "$APPS/K-55.app"
-ditto "$ART/AU/K-54 S.component"   "$COMP/K-54 S.component"
-ditto "$ART/VST3/K-54 S.vst3"      "$VST/K-54 S.vst3"
-ditto "$ART/Standalone/K-54 S.app" "$APPS/K-54 S.app"
-for B in "$COMP/K-54 S.component" "$VST/K-54 S.vst3" "$APPS/K-54 S.app"; do
+ditto "$ART/AU/K-54 Synth.component"   "$COMP/K-54 Synth.component"
+ditto "$ART/VST3/K-54 Synth.vst3"      "$VST/K-54 Synth.vst3"
+ditto "$ART/Standalone/K-54 Synth.app" "$APPS/K-54 Synth.app"
+for B in "$COMP/K-54 Synth.component" "$VST/K-54 Synth.vst3" "$APPS/K-54 Synth.app"; do
   xattr -cr "$B" 2>/dev/null || true
   codesign --force --deep --sign - "$B" >/dev/null 2>&1 || true
 done
@@ -77,10 +78,10 @@ else
 fi
 
 echo ""
-echo "Fertig! K-54 S ist nur auf diesem Mac installiert:"
-echo "  Logic Pro:          Software-Instrument > AU-Instrumente > Keller54 > K-54 S"
-echo "  Komplete Kontrol:   Preferences > Plug-ins > Rescan, dann K-54 S laden"
-echo "  Ohne DAW:           ~/Applications/K-54 S.app"
+echo "Fertig! K-54 Synth ist nur auf diesem Mac installiert:"
+echo "  Logic Pro:          Software-Instrument > AU-Instrumente > Keller54 > K-54 Synth"
+echo "  Komplete Kontrol:   Preferences > Plug-ins > Rescan, dann K-54 Synth laden"
+echo "  Ohne DAW:           ~/Applications/K-54 Synth.app"
 echo ""
 echo "Wieder entfernen:  die drei Dateien oben loeschen (Components, VST3, Applications)."
 echo ""

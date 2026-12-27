@@ -8,7 +8,7 @@
 #include "SoundSources.h"
 
 // ============================================================================
-//  K-54 S Klangengine
+//  K-54 Synth Klangengine
 //  3 Oszillatoren (Analog / Wavetable / Sample) + Sub + Rauschen
 //  -> 4-Pol-Ladder-Filter (TPT, 2x) -> VCA -> Chorus -> Delay
 // ============================================================================
@@ -52,6 +52,9 @@ struct SynthParams
     bool  smpKeyTrack = true, smpOneShot = false;
     float smpGain = 1.0f;                       // Sample-Lautstaerke (linear)
     bool  layerOn = true;                       // Synth-Ebene an (KEYS-Seite)
+    int   fltModel = 0;                         // 0 Klassik, 1 Fett, 2 Samt, 3 Acid, 4 Biss
+    int   envModel = 0;                         // 0 digital (linear), 1 analog (RC-Kurve)
+    float voiceVar = 0.0f;                      // Bauteil-Streuung je Stimme + Stereo-Verteilung
 };
 
 namespace LayerMathLite
@@ -72,7 +75,7 @@ struct SourceSet
 {
     const Wavetable* tables[ParamChoices::numTables] {};
     const SampleData* sample = nullptr;
-    const PianoSet* piano = nullptr;
+    const RealBank* piano = nullptr;                                    // Fluegel im Oszillator (Welle "Piano")
 };
 
 // ---------------------------------------------------------------------------
@@ -177,6 +180,170 @@ private:
 };
 
 // ---------------------------------------------------------------------------
+//  Weitere Filter-Charaktere (ab 2.0), alle doppelt abgetastet (ECO: einfach).
+//  mode wie beim Ladder: 0 LP24, 1 LP12, 2 Bandpass, 3 Hochpass
+class ModelFilter
+{
+public:
+    void prepare (double sampleRate) { fs = sampleRate; ladder.prepare (sampleRate); reset(); }
+    void reset() { ladder.reset(); for (auto& x : s) x = 0.0; fbLp = 0.0; xPrev = 0.0; }
+
+    float process (float x, float fc, float res, float driveGain, int mode, int os, int model) noexcept
+    {
+        if (model == 0) return ladder.process (x, fc, res, driveGain, mode, os);
+        const double fsNow = fs * os;
+        const double f = juce::jlimit (16.0, fsNow * 0.42, (double) fc);
+        const double g = std::tan (juce::MathConstants<double>::pi * f / fsNow);
+        double acc = 0.0;
+        for (int i = 0; i < os; ++i)
+        {
+            const double in = os == 2 && i == 0 ? 0.5 * (xPrev + x) : (double) x;     // Zwischenwert statt doppeltem Sample
+            acc += model == 1 ? fat (in, g, res, driveGain, mode)
+                 : model == 2 ? velvet (in, g, res, driveGain, mode)
+                 : model == 3 ? acid (in, g, res, driveGain, mode, fsNow)
+                              : bite (in, g, res, driveGain, mode);
+        }
+        xPrev = x;
+        return (float) (acc / os);
+    }
+
+private:
+    static double sat (double v) noexcept { return std::tanh (v); }
+
+    /** FETT: 24-dB-Leiter, jede Stufe saettigt; der Bass bleibt auch bei Resonanz stehen */
+    double fat (double x, double g, double res, double drv, int mode) noexcept
+    {
+        const double G = g / (1.0 + g), b = 1.0 / (1.0 + g), k = res * 4.4;
+        const double G2 = G * G, G3 = G2 * G;
+        const double S = G3 * b * s[0] + G2 * b * s[1] + G * b * s[2] + b * s[3];
+        const double d = std::sqrt (drv);
+        double u = (x * (1.0 + 0.85 * k) * d * 1.25 - k * S) / (1.0 + k * G3 * G);
+        u = sat (u);
+        double y = u, st[4];
+        for (int j = 0; j < 4; ++j)
+        {
+            const double v = (sat (y * 1.15) / 1.15 - s[j]) * G;
+            y = v + s[j];
+            s[j] = y + v;
+            st[j] = y;
+        }
+        const double out = mode == 1 ? st[1] : mode == 2 ? 2.0 * (st[0] - st[1]) : mode == 3 ? u - 4.0 * st[0] + 6.0 * st[1] - 4.0 * st[2] + st[3] : st[3];
+        return out / std::pow (d, 0.75) * 1.05;
+    }
+
+    /** SAMT: weiches Zustandsvariablen-Filter, 12 dB; LP24 = zwei Stufen hintereinander */
+    double velvet (double x, double g, double res, double drv, int mode) noexcept
+    {
+        const double d = std::sqrt (drv);
+        const double in = sat (x * d * 1.1);
+        auto stage = [&] (double v0, double k, double& c1, double& c2, double& bp, double& hp)
+        {
+            const double a1 = 1.0 / (1.0 + g * (g + k));
+            const double v3 = v0 - c2;
+            const double v1 = a1 * c1 + g * a1 * v3;
+            const double v2 = c2 + g * v1;
+            c1 = 2.0 * sat (v1 * 0.8) / 0.8 - c1;
+            c2 = 2.0 * v2 - c2;
+            bp = v1; hp = v0 - k * v1 - v2;
+            return v2;
+        };
+        double bp = 0, hp = 0, bp2 = 0, hp2 = 0;
+        const double k = 1.6 - 1.42 * res;
+        double y = stage (in, k, s[0], s[1], bp, hp);
+        if (mode == 0) y = stage (y, 1.3, s[2], s[3], bp2, hp2);
+        const double out = mode == 2 ? bp * (0.7 + 0.6 * k) : mode == 3 ? hp : y;
+        return out / std::pow (d, 0.7) * 0.95;
+    }
+
+    /** ACID: Diodenleiter-Stil, Bass faellt bei Resonanz weg, schmatzt */
+    double acid (double x, double g, double res, double drv, int mode, double fsNow) noexcept
+    {
+        const double G = g / (1.0 + g), b = 1.0 / (1.0 + g), k = res * 5.2;
+        const double g1 = std::tan (juce::jmin (1.5, 1.9 * std::atan (g))), G1 = g1 / (1.0 + g1), b1 = 1.0 / (1.0 + g1);   // erste Stufe offener
+        const double S = G * G * G * b1 * s[0] + G * G * b * s[1] + G * b * s[2] + b * s[3];
+        const double d = std::sqrt (drv);
+        double u = (x * d * 1.5 * (1.0 + 0.25 * k) - k * (S - fbLp)) / (1.0 + k * G * G * G * G1);
+        u = u > 0.0 ? sat (u) : sat (u * 0.8) / 0.8 * 0.92;                                                                // leicht unsymmetrisch
+        double y = u, st[4];
+        for (int j = 0; j < 4; ++j)
+        {
+            const double v = (y - s[j]) * (j == 0 ? G1 : G);
+            y = v + s[j];
+            s[j] = y + v;
+            st[j] = y;
+        }
+        fbLp += (st[3] - fbLp) * (juce::MathConstants<double>::twoPi * 90.0 / fsNow);
+        const double out = mode == 1 ? st[1] : mode == 2 ? 2.0 * (st[1] - st[2]) : mode == 3 ? u - st[1] : 0.35 * st[2] + 0.75 * st[3];
+        return sat (out * 1.3) / std::pow (d, 0.7);
+    }
+
+    /** BISS: 12-dB-Filter mit begrenzter Rueckkopplung - rau, kreischt bei voller Resonanz */
+    double bite (double x, double g, double res, double drv, int mode) noexcept
+    {
+        const double d = std::sqrt (drv);
+        const double in = x * d * 1.7;
+        const double k = 1.9 - 1.98 * res;
+        const double a1 = 1.0 / (1.0 + g * (g + k));
+        const double v3 = in - s[1];
+        double v1 = a1 * s[0] + g * a1 * v3;
+        const double lim = 0.62;                                                                                            // Dioden in der Rueckkopplung
+        v1 = v1 / std::pow (1.0 + std::pow (std::abs (v1) / lim, 4.0), 0.25);
+        const double v2 = s[1] + g * v1;
+        s[0] = 2.0 * v1 - s[0];
+        s[1] = 2.0 * v2 - s[1];
+        s[0] = juce::jlimit (-4.0, 4.0, s[0]);
+        s[1] = juce::jlimit (-4.0, 4.0, s[1]);
+        double y = v2;
+        if (mode == 0) { const double v = (y - s[2]) * g / (1.0 + g); y = v + s[2]; s[2] = y + v; }                        // eine Stufe mehr
+        const double out = mode == 2 ? v1 * 1.2 : mode == 3 ? in - k * v1 - v2 : y;
+        return sat (out * 0.95) / std::pow (d, 0.75) * 0.95;
+    }
+
+    double fs = 44100.0, s[4] {}, fbLp = 0.0, xPrev = 0.0;
+    LadderFilter ladder;
+};
+
+// ---------------------------------------------------------------------------
+//  Huellkurve: wie bisher linear oder "analog" (Kondensator-Kurve, schneller Knack am Anfang)
+class EnvGen
+{
+public:
+    void setSampleRate (double r) { sr = r; lin.setSampleRate (r); }
+    void setParameters (float a, float d, float s, float r, bool useAnalog)
+    {
+        lin.setParameters ({ a, d, s, r });
+        if (a == pa && d == pd && s == ps && r == pr && wantAnalog == useAnalog) return;
+        pa = a; pd = d; ps = s; pr = r; wantAnalog = useAnalog;
+        auto coef = [this] (float t, double k) { return 1.0f - (float) std::exp (-k / juce::jmax (1.0, (double) t * sr)); };
+        ca = coef (a, 1.4663);          // Ziel 1,3 -> erreicht 1,0 genau nach der Attack-Zeit
+        cd = coef (d, 3.2);
+        cr = coef (r, 3.6);
+    }
+    void noteOn()  { analog = wantAnalog; if (analog) { stage = 1; } else lin.noteOn(); }
+    void noteOff() { if (analog) { if (stage != 0) stage = 3; } else lin.noteOff(); }
+    void reset()   { lin.reset(); stage = 0; v = 0.0f; }
+    bool isActive() const noexcept { return analog ? stage != 0 : lin.isActive(); }
+    float getNextSample() noexcept
+    {
+        if (! analog) return lin.getNextSample();
+        switch (stage)
+        {
+            case 1: v += (1.3f - v) * ca; if (v >= 1.0f) { v = 1.0f; stage = 2; } break;
+            case 2: v += (ps - v) * cd; break;
+            case 3: v += (-0.0002f - v) * cr; if (v <= 0.0f) { v = 0.0f; stage = 0; } break;
+            default: break;
+        }
+        return v;
+    }
+private:
+    juce::ADSR lin;
+    double sr = 44100.0;
+    bool analog = false, wantAnalog = false;
+    int stage = 0;
+    float v = 0.0f, pa = -1, pd = -1, ps = 0, pr = -1, ca = 1, cd = 1, cr = 1;
+};
+
+// ---------------------------------------------------------------------------
 class Voice
 {
 public:
@@ -194,6 +361,9 @@ public:
         for (auto& set : osc) for (auto& o : set) o.setRandomPhase (rng);
         subOsc.setRandomPhase (rng);
         for (int u = 0; u < maxUnison; ++u) uniRand[u] = rng.nextFloat() * 2.0f - 1.0f;
+        auto r2 = [this] { return rng.nextFloat() * 2.0f - 1.0f; };
+        tolCut = r2(); tolTime = r2(); tolPw = r2();
+        tolPan = ((seed / 97) & 1 ? 1.0f : -1.0f) * (0.35f + 0.65f * rng.nextFloat());   // Stimmen abwechselnd links/rechts
     }
 
     bool  isActive() const noexcept   { return active; }
@@ -245,9 +415,11 @@ public:
 
     void updateEnvelopes (const SynthParams& p)
     {
-        ampEnv.setParameters ({ p.ampA, p.ampD, p.ampS, p.ampR });
-        fltEnv.setParameters ({ p.fltA, p.fltD, p.fltS, p.fltR });
-        modEnv.setParameters ({ p.modA, p.modD, p.modS, p.modR });
+        const bool an = p.envModel == 1;
+        const float t = 1.0f + tolTime * p.voiceVar * 0.15f;
+        ampEnv.setParameters (p.ampA * t, p.ampD * t, p.ampS, p.ampR * t, an);
+        fltEnv.setParameters (p.fltA * t, p.fltD * t, p.fltS, p.fltR * t, an);
+        modEnv.setParameters (p.modA, p.modD, p.modS, p.modR, an);
     }
 
     struct BlockMods
@@ -381,7 +553,7 @@ public:
             const double modSemis  = pitchMod + l1 * vibSemis + mPitch;          // alles ausser der Taste
             const double basePitch = currentPitch + modSemis;
             const double baseFreq  = 440.0 * std::exp2 ((basePitch - 69.0) / 12.0);
-            const float pw = juce::jlimit (0.03f, 0.97f, p.pulseWidth + mPw);
+            const float pw = juce::jlimit (0.03f, 0.97f, p.pulseWidth + mPw + tolPw * p.voiceVar * 0.02f);
 
             const float drv = juce::jlimit (0.0f, 1.0f, p.drive + mDrv);
             const float driveGain = 1.0f + drv * 5.0f;
@@ -407,7 +579,7 @@ public:
                     smpRatio[i] = std::exp2 ((fromRoot + semi) / 12.0) * srcRatio;
                 }
                 else if (p.wave[i] == ParamChoices::wPiano && pZone[i] != nullptr)
-                    smpRatio[i] = std::exp2 ((basePitch + semi - (double) pZone[i]->root) / 12.0) * pZone[i]->sampleRate / sr;
+                    smpRatio[i] = std::exp2 ((basePitch + semi - pZone[i]->root) / 12.0) * pZone[i]->sampleRate / sr;
             }
 
             const float det = std::pow (juce::jlimit (0.0f, 1.0f, p.uniDetune + mDet), 1.5f) * 0.7f;
@@ -427,7 +599,7 @@ public:
                     {
                         float a = 0.0f, b = 0.0f;
                         if (w == ParamChoices::wSample) { if (smp == nullptr) continue; sampleTick (u, i, smpRatio[i] * uRatio, *smp, p.smpLoop, sStart, sEnd, sLoop, a, b); a *= p.smpGain; b *= p.smpGain; }
-                        else { if (pZone[i] == nullptr) continue; sampleTick (u, i, smpRatio[i] * uRatio, *pZone[i], 0, 0.0, (double) pZone[i]->length() - 3.0, 0.0, a, b); }
+                        else { if (pZone[i] == nullptr) continue; sampleTick (u, i, smpRatio[i] * uRatio, *pZone[i], 0, 0.0, (double) pZone[i]->length() - 3.0, 0.0, a, b); a *= 0.66f; b *= 0.66f; }
                         suL += a * lvl[i];
                         suR += b * lvl[i];
                         continue;
@@ -464,23 +636,24 @@ public:
             if (noiseLvl > 0.0001f)
                 center += (noiseRng.nextFloat() * 2.0f - 1.0f) * noiseLvl * 0.8f;
 
-            const float fc  = baseCutoff * std::exp2 (fe * envDepthOct + keyOct + l1 * lfoFiltOct + mCut + wheelOct);
+            const float fc  = baseCutoff * std::exp2 (fe * envDepthOct + keyOct + l1 * lfoFiltOct + mCut + wheelOct + tolCut * p.voiceVar * 0.22f);
             const float res = juce::jlimit (0.0f, 1.0f, p.resonance + mRes);
 
             float yL, yR;
             if (stereo)
             {
-                yL = filterL.process ((mixL + center) * inGain, fc, res, driveGain, p.fltType, os);
-                yR = filterR.process ((mixR + center) * inGain, fc, res, driveGain, p.fltType, os);
+                yL = filterL.process ((mixL + center) * inGain, fc, res, driveGain, p.fltType, os, p.fltModel);
+                yR = filterR.process ((mixR + center) * inGain, fc, res, driveGain, p.fltType, os, p.fltModel);
             }
             else
-                yL = yR = filterL.process ((0.5f * (mixL + mixR) + center) * inGain, fc, res, driveGain, p.fltType, os);
+                yL = yR = filterL.process ((0.5f * (mixL + mixR) + center) * inGain, fc, res, driveGain, p.fltType, os, p.fltModel);
 
             float g = ae * velA;
             if (mVol != 0.0f) g *= juce::jmax (0.0f, 1.0f + mVol);
-            if (mPan != 0.0f)
+            const float voicePan = p.voiceMode == 2 ? tolPan * p.voiceVar * 0.55f : 0.0f;
+            if (mPan != 0.0f || voicePan != 0.0f)
             {
-                const float pan = juce::jlimit (-1.0f, 1.0f, mPan);
+                const float pan = juce::jlimit (-1.0f, 1.0f, mPan + voicePan);
                 const float a = (pan + 1.0f) * juce::MathConstants<float>::pi * 0.25f;
                 outL[s] += yL * g * std::cos (a) * 1.41421356f;
                 outR[s] += yR * g * std::sin (a) * 1.41421356f;
@@ -513,9 +686,9 @@ private:
         for (int i = 0; i < 3; ++i)
         {
             pZone[i] = nullptr;
-            if (p.wave[i] == ParamChoices::wPiano && src.piano != nullptr && src.piano->isReady())
+            if (p.wave[i] == ParamChoices::wPiano && src.piano != nullptr && src.piano->isReady (RealInst::bGrand))
             {
-                pZone[i] = src.piano->zoneFor (noteNum + (p.octave[i] - 2) * 12 + juce::roundToInt (p.tune[i]));
+                pZone[i] = src.piano->zone (RealInst::bGrand, noteNum + (p.octave[i] - 2) * 12 + juce::roundToInt (p.tune[i]), 2);
                 anyPiano |= pZone[i] != nullptr && p.level[i] > 0.0001f;
             }
         }
@@ -583,9 +756,10 @@ private:
     double sr = 44100.0;
     std::array<std::array<Oscillator, 3>, maxUnison> osc;
     Oscillator subOsc;
-    LadderFilter filterL, filterR;
-    juce::ADSR ampEnv, fltEnv, modEnv;
-    const PianoZone* pZone[3] {};
+    ModelFilter filterL, filterR;
+    EnvGen ampEnv, fltEnv, modEnv;
+    float tolCut = 0.0f, tolTime = 0.0f, tolPan = 0.0f, tolPw = 0.0f;      // feste Abweichung dieser Stimme
+    const RealZone* pZone[3] {};
     juce::Random rng;
     float driftState[3] {};
     float uniRand[maxUnison] {};

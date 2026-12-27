@@ -9,12 +9,15 @@ class ModPanel : public KitPanel
 public:
     explicit ModPanel (K55Processor& p) : KitPanel (p)
     {
+        sec = "LFO";
         lfo2Rate = &knob (ParamID::lfo2Rate, "Rate");
         lfo2Wave = &choice (ParamID::lfo2Wave, "Wave");
+        sec = "Kurve";
         mA = &knob (ParamID::modAttack, "Attack");
         mD = &knob (ParamID::modDecay, "Decay");
         mS = &knob (ParamID::modSustain, "Sustain");
         mR = &knob (ParamID::modRelease, "Release");
+        sec = "Rad";
         for (int k = 0; k < ParamID::numModSlots; ++k)
         {
             src[k] = &choice (ParamID::modSrc (k), {});
@@ -30,7 +33,6 @@ public:
         mwPos    = &knob (ParamID::mwPos, "WT Pos", true);
         atVib    = &knob (ParamID::atVibrato, "Vibrato");
         atCut    = &knob (ParamID::atCutoff, "Cutoff", true);
-        for (auto* k : { mwVib, mwCut, mwPos, atVib, atCut }) k->s.getProperties().set ("accent", true);
     }
 
     void resized() override
@@ -96,24 +98,24 @@ public:
     void paint (juce::Graphics& g) override
     {
         using namespace K54Colours;
-        drawSection (g, secLeft, "LFO 2 & MOD ENV");
-        drawSection (g, secMatrix, "MOD MATRIX");
-        drawSection (g, secWheels, "WHEELS & TOUCH");
+        drawSection (g, secLeft, "LFO 2 und freie Kurve");
+        drawSection (g, secMatrix, "Modulations-Matrix");
+        drawSection (g, secWheels, ParamChoices::u8 ("Räder und Aftertouch"));
         drawSubtitle (g, subLfo2, "LFO 2");
-        drawSubtitle (g, subEnv, "MOD ENV (FREI ZUWEISBAR)");
-        drawSubtitle (g, subBend, "PITCH WHEEL");
-        drawSubtitle (g, subMw, "MOD WHEEL  >");
-        drawSubtitle (g, subAt, "AFTERTOUCH  >");
+        drawSubtitle (g, subEnv, ParamChoices::u8 ("Freie Hüllkurve"));
+        drawSubtitle (g, subBend, "Pitch-Rad");
+        drawSubtitle (g, subMw, "Mod-Rad steuert");
+        drawSubtitle (g, subAt, "Aftertouch steuert");
 
         g.setFont (K54Fonts::make (K54Fonts::syncopate(), 8.0f, 0.25f));
         g.setColour (creamDim.withAlpha (0.6f));
         auto h = head;
         h.removeFromLeft (22);
-        g.drawText ("QUELLE", h.removeFromLeft (156), juce::Justification::centredLeft);
+        g.drawText ("Quelle", h.removeFromLeft (156), juce::Justification::centredLeft);
         h.removeFromLeft (26);
-        g.drawText ("ZIEL", h.removeFromLeft (156), juce::Justification::centredLeft);
+        g.drawText ("Ziel", h.removeFromLeft (156), juce::Justification::centredLeft);
         h.removeFromLeft (12);
-        g.drawText ("MENGE", h, juce::Justification::centred);
+        g.drawText ("Menge", h, juce::Justification::centred);
         for (int k = 0; k < ParamID::numModSlots; ++k)
         {
             const bool used = juce::roundToInt (proc.apvts.getRawParameterValue (ParamID::modSrc (k))->load()) != 0
@@ -124,8 +126,7 @@ public:
             auto arrow = rowNum[k].withX (src[k]->b.getRight()).withWidth (26);
             g.drawText (ParamChoices::u8 ("\xe2\x86\x92"), arrow, juce::Justification::centred);
         }
-        drawHint (g, hintLeft, ParamChoices::u8 ("MODULAR: JEDE QUELLE (LFOS, H\xc3\x9cLLKURVEN, WHEELS, AFTERTOUCH, BREATH, EXPRESSION, VELOCITY) "
-                                                  "AUF JEDES ZIEL. DOPPELKLICK SETZT DIE MENGE AUF 0."));
+        drawHint (g, hintLeft, ParamChoices::u8 ("Jede Quelle kann jedes Ziel bewegen. Doppelklick auf die Menge setzt sie auf 0."));
     }
 
 private:
@@ -152,8 +153,10 @@ public:
         spread  = &knob (ParamID::uniSpread, "Spread");
         sub     = &knob (ParamID::subLevel, "Sub Osc");
         ftype   = &choice (ParamID::fltType, "Filter");
+        sec = "Filter";
         heat    = &knob (ParamID::heat, "Heat");
-        quality = &choice (ParamID::quality, ParamChoices::u8 ("QUALIT\xc3\x84T"));
+        quality = &choice (ParamID::quality, ParamChoices::u8 ("Qualität"));
+        sec = "Effekte";
         chMix   = &knob (ParamID::chorusMix, "Mix");
         chRate  = &knob (ParamID::chorusRate, "Rate");
         chDepth = &knob (ParamID::chorusDepth, "Depth");
@@ -215,13 +218,13 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        drawSection (g, secUni, "UNISON & POWER");
-        drawSection (g, secFx,  "EFFECTS");
-        drawSubtitle (g, subCpu,    "CPU");
-        drawSubtitle (g, subChorus, "CHORUS / ENSEMBLE");
-        drawSubtitle (g, subDelay,  "DELAY (TEMPO-SYNC)");
-        drawSubtitle (g, subReverb, "REVERB");
-        drawHint (g, hintCpu, ParamChoices::u8 ("ECO SPART RECHENLEISTUNG (FILTER OHNE \xc3\x9c" "BERABTASTUNG) \xe2\x80\x93 GUT F\xc3\x9c" "R GROSSE PROJEKTE."));
+        drawSection (g, secUni, "Unison und Kraft");
+        drawSection (g, secFx,  "Effekte");
+        drawSubtitle (g, subCpu,    "Rechenleistung");
+        drawSubtitle (g, subChorus, "Chorus");
+        drawSubtitle (g, subDelay,  "Echo (im Songtempo)");
+        drawSubtitle (g, subReverb, "Hall");
+        drawHint (g, hintCpu, ParamChoices::u8 ("Eco spart Rechenleistung. Gut für große Projekte."));
     }
 
 private:

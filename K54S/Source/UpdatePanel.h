@@ -3,7 +3,7 @@
 #include "Updater.h"
 #include "LookAndFeel.h"
 
-// Ueberlagerndes UPDATE-Fenster im K-54 S (mit Profilbild von keller54.de)
+// Ueberlagerndes UPDATE-Fenster im K-54 Synth (mit Profilbild von keller54.de)
 class UpdatePanel : public juce::Component, private juce::Timer
 {
 public:
@@ -101,21 +101,21 @@ public:
         head.removeFromLeft (20);
         g.setColour (gold);
         g.setFont (K54Fonts::make (K54Fonts::syncopate(), 9.5f, 0.35f));
-        g.drawText (juce::String (juce::CharPointer_UTF8 ("KELLER54 \xc2\xb7 BY FRANK E.")), head.removeFromTop (22), juce::Justification::bottomLeft);
+        g.drawText (juce::String (juce::CharPointer_UTF8 ("Keller54 by Frank E.")), head.removeFromTop (22), juce::Justification::bottomLeft);
         g.setColour (cream);
         g.setFont (K54Fonts::make (K54Fonts::syncopateBold(), 22.0f, 0.14f));
-        g.drawText ("K-54 S UPDATER", head.removeFromTop (36), juce::Justification::centredLeft);
+        g.drawText ("K-54 Synth Update", head.removeFromTop (36), juce::Justification::centredLeft);
 
         g.setFont (K54Fonts::make (K54Fonts::syncopate(), 10.0f, 0.1f));
         g.setColour (creamDim);
         auto vrow = head.removeFromTop (22);
-        g.drawText ("INSTALLIERT  " + s.installed, vrow.removeFromLeft (180), juce::Justification::centredLeft);
+        g.drawText ("Installiert  " + s.installed, vrow.removeFromLeft (180), juce::Justification::centredLeft);
         g.setColour (s.updateAvailable ? gold : creamDim);
-        g.drawText ("VERFUEGBAR  " + (s.latest.isNotEmpty() ? s.latest : juce::String ("-")), vrow, juce::Justification::centredLeft);
+        g.drawText (juce::String::fromUTF8 ("Verfügbar  ") + (s.latest.isNotEmpty() ? s.latest : juce::String ("-")), vrow, juce::Justification::centredLeft);
 
         g.setColour (creamDim);
         g.setFont (K54Fonts::make (K54Fonts::syncopate(), 9.0f, 0.12f));
-        juce::String acc = s.loggedIn ? "ANGEMELDET: " + s.account.toUpperCase() : "NICHT ANGEMELDET";
+        juce::String acc = s.loggedIn ? "Angemeldet: " + s.account : "Nicht angemeldet";
         g.drawText (acc, head.removeFromTop (22), juce::Justification::centredLeft);
 
         // Notizen / Anmeldecode
@@ -126,7 +126,7 @@ public:
         {
             g.setColour (creamDim);
             g.setFont (juce::FontOptions (14.0f));
-            g.drawText ("Im Browser hat sich keller54.de geoeffnet. Code vergleichen und bestaetigen:", na.removeFromTop (22), juce::Justification::centredLeft);
+            g.drawText (juce::String::fromUTF8 ("Im Browser hat sich keller54.de geöffnet. Code vergleichen und bestätigen:"), na.removeFromTop (22), juce::Justification::centredLeft);
             g.setColour (gold);
             g.setFont (K54Fonts::make (K54Fonts::syncopateBold(), 30.0f, 0.25f));
             g.drawText (s.verifyCode, na, juce::Justification::centredLeft);
@@ -136,7 +136,7 @@ public:
             g.setColour (creamDim);
             g.setFont (juce::FontOptions (14.0f));
             const auto txt = s.notes.isNotEmpty() ? "Neu in " + s.latest + ":\n" + s.notes
-                                                  : juce::String ("Neue Versionen des K-54 S gibt es kostenlos auf keller54.de. "
+                                                  : juce::String ("Neue Versionen des K-54 Synth gibt es kostenlos auf keller54.de. "
                                                                   "Einmal anmelden, dann reicht ein Klick zum Aktualisieren. "
                                                                   "Deine Einstellungen, Presets und Samples bleiben dabei erhalten.");
             g.drawFittedText (txt, na, juce::Justification::topLeft, 5, 1.0f);
@@ -172,14 +172,14 @@ private:
         using P = K54SUpdater::Phase;
         const bool running = updater.busy();
 
-        accountButton.setButtonText (s.phase == P::WaitingForBrowser ? "ABBRECHEN" : (s.loggedIn ? "ABMELDEN" : "ANMELDEN"));
+        accountButton.setButtonText (s.phase == P::WaitingForBrowser ? "Abbrechen" : (s.loggedIn ? "Abmelden" : "Anmelden"));
         accountButton.setEnabled (! running || s.phase == P::WaitingForBrowser);
 
         juce::String act;
-        if (s.phase == P::Downloading)                 act = "ABBRECHEN";
-        else if (s.updateAvailable && s.loggedIn)      act = "UPDATE LADEN & INSTALLIEREN";
-        else if (s.updateAvailable)                    act = "ANMELDEN & UPDATE LADEN";
-        else                                           act = "ERNEUT PRUEFEN";
+        if (s.phase == P::Downloading)                 act = "Abbrechen";
+        else if (s.updateAvailable && s.loggedIn)      act = "Update laden & installieren";
+        else if (s.updateAvailable)                    act = "Anmelden & Update laden";
+        else                                           act = juce::String::fromUTF8 ("Erneut prüfen");
         actionButton.setButtonText (act);
         actionButton.setToggleState (s.updateAvailable && s.phase != P::Downloading, juce::dontSendNotification);
         actionButton.setEnabled (! running || s.phase == P::Downloading);
@@ -187,6 +187,6 @@ private:
     }
 
     K54SUpdater& updater;
-    juce::TextButton actionButton { "ERNEUT PRUEFEN" }, accountButton { "ANMELDEN" }, closeButton { "X" }, siteButton { "KELLER54.DE" };
+    juce::TextButton actionButton { juce::String::fromUTF8 ("Erneut prüfen") }, accountButton { "Anmelden" }, closeButton { "X" }, siteButton { "keller54.de" };
     juce::Rectangle<int> card, notesArea, progressArea, statusArea;
 };

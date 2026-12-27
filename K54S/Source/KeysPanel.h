@@ -10,21 +10,23 @@ class KeysPanel : public KitPanel, private juce::Timer
 public:
     explicit KeysPanel (K55Processor& p) : KitPanel (p)
     {
-        keysOn  = &toggle (ParamID::keysOn,  "KEYS AN",  "KEYS-Ebene ein-/ausschalten (spielt zusammen mit dem Synth)");
-        synthOn = &toggle (ParamID::synthOn, "SYNTH AN", "Synth-Ebene ein-/ausschalten (aus = nur die KEYS spielen)");
+        keysOn  = &toggle (ParamID::keysOn,  "Keys an",  "KEYS-Ebene ein-/ausschalten (spielt zusammen mit dem Synth)");
+        synthOn = &toggle (ParamID::synthOn, "Synth an", "Synth-Ebene ein-/ausschalten (aus = nur die KEYS spielen)");
         model   = &choice (ParamID::keysModel, "Modell");
         oct     = &choice (ParamID::keysOct, "Oktave");
-        level   = &knob (ParamID::keysLevel, ParamChoices::u8 ("LAUTST\xc3\x84RKE"));
+        level   = &knob (ParamID::keysLevel, ParamChoices::u8 ("Lautstärke"));
         tone    = &knob (ParamID::keysTone, "Tone");
         decay   = &knob (ParamID::keysDecay, "Decay");
         ctlA    = &knob (ParamID::keysA, "A");
         ctlB    = &knob (ParamID::keysB, "B");
         vel     = &knob (ParamID::keysVel, "Velocity");
         fx      = &choice (ParamID::keysFx, "Effekt");
+        sec = "Effekt";
         drive   = &knob (ParamID::keysDrive, "Drive");
         fxAmt   = &knob (ParamID::keysFxAmt, "Amount");
         fxRate  = &knob (ParamID::keysFxRate, "Rate");
         wheel   = &choice (ParamID::keysWheel, "Mod-Rad");
+        sec = "Talkbox";
         tMix    = &knob (ParamID::talkMix, "Mix");
         tShift  = &knob (ParamID::talkShift, "Formant", true);
         tRate   = &knob (ParamID::talkRate, "Rate");
@@ -44,9 +46,9 @@ public:
             }
         };
         addAndMakeVisible (variant);
-        variantLabel.setText ("VARIANTE", juce::dontSendNotification);
+        variantLabel.setText ("Variante", juce::dontSendNotification);
         variantLabel.setJustificationType (juce::Justification::centred);
-        variantLabel.setFont (K54Fonts::make (K54Fonts::syncopate(), 9.0f, 0.08f));
+        variantLabel.setFont (K54Fonts::text (12.5f));
         addAndMakeVisible (variantLabel);
 
         model->b.setTooltip ("Klangmodell der KEYS-Ebene - alles synthetisch nachgebaut, keine Aufnahmen");
@@ -75,7 +77,7 @@ public:
             placeTight (*model, row.removeFromLeft (170).withTrimmedTop (12));
             {
                 auto cell = row.removeFromLeft (200).withTrimmedTop (12);
-                variantLabel.setBounds (cell.removeFromTop (14));
+                variantLabel.setBounds (cell.removeFromTop (17));
                 variant.setBounds (cell.removeFromTop (26).reduced (3, 0));
             }
             placeTight (*oct, row.withTrimmedTop (12));
@@ -116,18 +118,16 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        drawSection (g, secKeys, "KEYS-EBENE");
-        drawSection (g, secFx, "KEYS-EFFEKT");
-        drawSection (g, secTalk, "TALKBOX (SYNTH)");
-        drawSubtitle (g, subSound, "KLANG");
+        drawSection (g, secKeys, "Keys");
+        drawSection (g, secFx, "Keys-Effekt");
+        drawSection (g, secTalk, "Talkbox");
+        drawSubtitle (g, subSound, "Klang");
         drawHint (g, hint, modelHint (curModel));
         drawHint (g, fxHint, ParamChoices::u8 (
-            "LESLIE: MOD-RAD AUF \xc2\xbbLESLIE SPEED\xc2\xab = LANGSAM/SCHNELL WIE AM ORGEL-SCHALTER. "
-            "WAH (ENV) FOLGT DEM ANSCHLAG - DER FUNK-KLASSIKER AUF DEM CLAV. "
-            "SWELL = MOD-RAD ALS SCHWELLER (ORGEL), CC11 WIRKT IMMER."));
+            "Leslie: Mod-Rad auf „Leslie Speed“ stellen, dann schaltest du langsam und schnell wie an der Orgel. "
+            "Wah (Env) folgt dem Anschlag, der Klassiker für Funk Clav."));
         drawHint (g, talkHint, ParamChoices::u8 (
-            "DIE SYNTH-EBENE \xc2\xbbSPRICHT\xc2\xab: MIX AUFDREHEN, DANN MIT DEM MOD-RAD VON U \xe2\x80\x93 O \xe2\x80\x93 A \xe2\x80\x93 E \xe2\x80\x93 I FAHREN. "
-            "HUELLKURVE = JEDER TON \xc2\xbbWAH\xc2\xab-T VON SELBST. FORMANT VERSCHIEBT DIE STIMME TIEFER/HOEHER."));
+            "Lässt den Synth sprechen: Mix aufdrehen und mit dem Mod-Rad von U über O, A, E bis I fahren."));
     }
 
 private:
@@ -136,14 +136,14 @@ private:
         using namespace ParamChoices;
         switch (m)
         {
-            case kClav:      return u8 ("FUNK CLAV: GESCHLAGENE SAITE MIT TONABNEHMER. VARIANTE = TONSCHALTER, DAMPER = ABGEDAEMPFT/FUNKY, PICKUP = HALS (WEICH) BIS STEG (SPITZ). HART ANSCHLAGEN = MEHR BISS.");
-            case kTine:      return u8 ("TINE PIANO: E-PIANO MIT STIMMZUNGEN. BARK = KNURREN BEI HARTEM ANSCHLAG, BELL = GLOCKEN-ANSCHLAG. MIT PHASER ODER AUTO-PAN WIRD ES ZUM 70ER-SOUL-KLANG.");
-            case kTonewheel: return u8 ("TONEWHEEL: ZUGRIEGEL-ORGEL. VARIANTE = REGISTRIERUNG (16' 5 1/3' 8' 4' 2 2/3' 2' 1 3/5' 1 1/3' 1'), PERCUSSION = 3. HARMONISCHE BEIM ANSCHLAG, CLICK = TASTENKLICK. DAZU LESLIE + DRIVE.");
-            case kPipe:      return u8 ("PFEIFENORGEL: 16 ORGELWELTEN (SYNTHETISCH NACHEMPFUNDEN). REGISTER = WALZE VON LEISE FLOETE BIS TUTTI, WIND = ANSPRACHE UND WINDGERAEUSCH. UNTER C2 KOMMT DAS PEDAL VON SELBST. DUDELSACK: BORDUN AUF A UND VORSCHLAGSNOTEN KOMMEN VON SELBST - AM BESTEN IN A-DUR SPIELEN. HALL IM REITER FX.");
-            case kFmPiano:   return u8 ("FM PIANO: 80ER DIGITAL-E-PIANO (2 OPERATOR-STAPEL). INDEX = HELLIGKEIT, ATTACK = METALLISCHER ANSCHLAG. ANSCHLAG STEUERT DEN GLANZ.");
-            case kFmBell:    return u8 ("FM BELL: GLOCKEN, CELESTA, MARIMBA, VIBRAPHON. INDEX = OBERTOENE, ATTACK = ZWEITER STAPEL, DECAY = NACHKLANG.");
-            case kFmBass:    return u8 ("FM BASS: KNACKIGE 80ER-BAESSE. INDEX = BISS, ATTACK = ANSCHLAG. OKTAVE -1 IST VOREINGESTELLT IN DEN PRESETS.");
-            default:         return u8 ("BLUES HARP: MUNDHARMONIKA-STIMME. GROWL = ATEM UND RAUHEIT, BEND = ANBLASEN VON UNTEN. AFTERTOUCH = VIBRATO, MOD-RAD AUF VIBRATO STELLEN.");
+            case kClav:      return u8 ("Geschlagene Saite mit Tonabnehmer. Damper dämpft funky ab, Pickup geht von weich (Hals) bis spitz (Steg). Hart anschlagen gibt mehr Biss.");
+            case kTine:      return u8 ("E-Piano mit Stimmzungen. Bark knurrt bei hartem Anschlag, Bell gibt Glocken dazu. Mit Phaser oder Auto-Pan klingt es nach 70er-Soul.");
+            case kTonewheel: return u8 ("Zugriegel-Orgel. Die Variante ist die Registrierung, Percussion betont den Anschlag, Click ist das Tastenklicken. Dazu passen Leslie und Drive.");
+            case kPipe:      return u8 ("Kirchenorgel mit 16 Orgelwelten. Register geht von leiser Flöte bis Tutti, Wind ist das Anblasen. Unter C2 kommt das Pedal von selbst. Hall gibt es bei den Effekten.");
+            case kFmPiano:   return u8 ("Digitales E-Piano der 80er. Index macht heller, Attack gibt den metallischen Anschlag.");
+            case kFmBell:    return u8 ("Glocken, Celesta, Marimba und Vibraphon. Index gibt mehr Obertöne, Decay lässt länger nachklingen.");
+            case kFmBass:    return u8 ("Knackige 80er-Bässe. Index gibt Biss, Attack den Anschlag.");
+            default:         return u8 ("Mundharmonika. Growl macht rau, Bend bläst den Ton von unten an. Aftertouch gibt Vibrato.");
         }
     }
 
@@ -157,10 +157,10 @@ private:
             updating = true;
             variant.clear (juce::dontSendNotification);
             const auto& names = ParamChoices::keysVariantNames (m);
-            for (int i = 0; i < names.size(); ++i) variant.addItem (names[i].toUpperCase(), i + 1);
+            for (int i = 0; i < names.size(); ++i) variant.addItem (names[i], i + 1);
             updating = false;
-            ctlA->l.setText (ParamChoices::keysCtrlName (m, false).toUpperCase(), juce::dontSendNotification);
-            ctlB->l.setText (ParamChoices::keysCtrlName (m, true).toUpperCase(), juce::dontSendNotification);
+            ctlA->l.setText (ParamChoices::keysCtrlName (m, false), juce::dontSendNotification);
+            ctlB->l.setText (ParamChoices::keysCtrlName (m, true), juce::dontSendNotification);
             const bool organ = m == ParamChoices::kTonewheel || m == ParamChoices::kPipe;
             vel->s.setEnabled (! organ);
             vel->s.setAlpha (organ ? 0.35f : 1.0f);

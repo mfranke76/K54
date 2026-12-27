@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "PresetTrim.h"
 
 K55Processor::K55Processor()
     : AudioProcessor (BusesProperties()
@@ -37,10 +38,12 @@ void K55Processor::prepareToPlay (double sampleRate, int samplesPerBlock)
     readKeysParams();
     keys.setParams (kp);
     keys.prepare (sampleRate, juce::jmax (samplesPerBlock, 4096));
+    readRealParams();
+    real.setParams (rp);
+    real.prepare (sampleRate, juce::jmax (samplesPerBlock, 4096));
     talk.prepare (sampleRate);
     harmonizer.reset();
-    reverb.setSampleRate (sampleRate);
-    reverb.reset();
+    reverb.prepare (sampleRate);
     revHp[0] = revHp[1] = 0.0f;
     const int n = juce::jmax (samplesPerBlock, 4096);
     synthBuf.setSize (2, n, false, true, false);
@@ -141,6 +144,46 @@ void K55Processor::readParams()
     sp.smpOneShot   = f (ParamID::smpOneShot) > 0.5f;
     sp.smpGain      = juce::Decibels::decibelsToGain (f (ParamID::smpGain), -60.0f);
     sp.layerOn      = f (ParamID::synthOn) > 0.5f;
+    sp.fltModel     = i (ParamID::fltModel);
+    sp.envModel     = i (ParamID::envModel);
+    sp.voiceVar     = f (ParamID::voiceVar);
+}
+
+void K55Processor::readRealParams()
+{
+    auto f = [this] (const char* id) { return raw (id)->load(); };
+    rp.on      = f (ParamID::realOn) > 0.5f;
+    rp.inst    = juce::jlimit (0, (int) RealInst::list().size() - 1, juce::roundToInt (f (ParamID::realInst)));
+    rp.octave  = juce::roundToInt (f (ParamID::realOct)) - 2;
+    rp.level   = juce::Decibels::decibelsToGain (f (ParamID::realLevel), -60.0f);
+    rp.bright  = f (ParamID::realBright);
+    rp.dyn     = f (ParamID::realDyn);
+    rp.attack  = f (ParamID::realAttack);
+    rp.release = f (ParamID::realRelease);
+    rp.reso    = f (ParamID::realReso);
+    rp.mech    = f (ParamID::realMech);
+    rp.width   = f (ParamID::realWidth);
+    rp.bendUp  = f (ParamID::bendRange);
+    rp.bendDown= f (ParamID::bendDown);
+}
+
+/** Laedt nur, was gebraucht wird (spart Speicher und Startzeit) */
+void K55Processor::ensureInstruments()
+{
+    bool loading = false;
+    for (auto* id : { ParamID::osc1Wave, ParamID::osc2Wave, ParamID::osc3Wave })
+        if (juce::roundToInt (raw (id)->load()) == ParamChoices::wPiano)
+        {
+            realBank->ensureLoaded (RealInst::bGrand);
+            loading |= ! realBank->isReady (RealInst::bGrand);
+        }
+    if (raw (ParamID::realOn)->load() > 0.5f)
+    {
+        const int inst = juce::jlimit (0, (int) RealInst::list().size() - 1, juce::roundToInt (raw (ParamID::realInst)->load()));
+        realBank->ensureInstrument (inst);
+        loading |= ! realBank->instrumentReady (inst);
+    }
+    loadingNow = loading;
 }
 
 void K55Processor::readKeysParams()
@@ -261,7 +304,12 @@ void K55Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuf
         src.tables[k] = k < (int) factory->tables.size() ? factory->tables[(size_t) k].get() : nullptr;
     src.tables[ParamChoices::userTable] = audioWT != nullptr ? audioWT.get() : factory->tables[0].get();
     src.sample = audioSample.get();
-    src.piano = piano->isReady() ? &piano.get() : nullptr;
+    src.piano = &realBank.get();
+    if (isNonRealtime())                              // beim Export darf nichts fehlen: kurz auf die Aufnahmen warten
+    {
+        ensureInstruments();
+        for (int w = 0; w < 1500 && loadingNow.load(); ++w) { juce::Thread::sleep (10); ensureInstruments(); }
+    }
 
     readParams();
     engine.setParams (sp);
@@ -284,7 +332,12 @@ void K55Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuf
     readKeysParams();
     keys.setParams (kp);
     keys.render (synthView.getWritePointer (0), synthView.getWritePointer (1), n, midi);
-    voicesActive = engine.activeVoices() + keys.activeVoices();
+
+    // ---- 4c) Echte Instrumente (Fluegel, Streicher, Blaeser ...) dazu
+    readRealParams();
+    real.setParams (rp);
+    real.render (synthView.getWritePointer (0), synthView.getWritePointer (1), n, midi);
+    voicesActive = engine.activeVoices() + keys.activeVoices() + real.activeVoices();
     bendOut = engine.getBend();
     modOut = engine.getModWheel();
 
@@ -303,20 +356,19 @@ void K55Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuf
             for (int s = 0; s < n; ++s) { lp = d[s] + (lp - d[s]) * a; d[s] -= lp; }
             revHp[ch] = lp;
         }
-        juce::Reverb::Parameters rp;
-        rp.roomSize = 0.45f + raw (ParamID::revSize)->load() * 0.53f;
-        rp.damping  = 0.1f + raw (ParamID::revDamp)->load() * 0.8f;
-        rp.wetLevel = 0.55f;
-        rp.dryLevel = 0.0f;
-        rp.width    = 1.0f;
-        if (rp.roomSize != revParams.roomSize || rp.damping != revParams.damping || rp.wetLevel != revParams.wetLevel || rp.dryLevel != revParams.dryLevel)
-        {
-            revParams = rp;
-            reverb.setParameters (rp);
-        }
-        reverb.processStereo (rv.getWritePointer (0), rv.getWritePointer (1), n);
+        const float rs = raw (ParamID::revSize)->load(), rd = raw (ParamID::revDamp)->load();
+        if (rs != revSizeNow || rd != revDampNow) { revSizeNow = rs; revDampNow = rd; reverb.set (rs, rd); }
+        reverb.process (rv.getWritePointer (0), rv.getWritePointer (1), n);
         const float ret = raw (ParamID::revLevel)->load();
         for (int ch = 0; ch < 2; ++ch) synthView.addFrom (ch, 0, rv, ch, 0, n, ret);
+    }
+
+    // ---- 5a) Lautheits-Angleich des Werks-Klangs
+    {
+        const float t = juce::Decibels::decibelsToGain (presetTrim.load());
+        if (t != 1.0f || trimNow != 1.0f)
+            for (int ch = 0; ch < 2; ++ch) synthView.applyGainRamp (ch, 0, n, trimNow, t);
+        trimNow = t;
     }
 
     // ---- 5b) Browser-Vorhoeren
@@ -364,6 +416,12 @@ void K55Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuf
         }
         outPeak[ch].store (juce::jmax (pk, outPeak[ch].load()));
     }
+    {
+        const float* l = synthView.getReadPointer (0); const float* r = synthView.getReadPointer (1);
+        int w = scopePos.load (std::memory_order_relaxed);
+        for (int k = 0; k < n; ++k) { scope[(size_t) w].store (0.5f * (l[k] + r[k]), std::memory_order_relaxed); w = (w + 1) & (scopeSize - 1); }
+        scopePos.store (w);
+    }
     if (outCh == 1)
     {
         buffer.addFrom  (0, 0, synthView, 0, 0, n, 0.5f);
@@ -386,6 +444,88 @@ void K55Processor::publishSources()
     }
     sourcesDirty = true;
     ++sourceVersion;
+}
+
+double K55Processor::detectNote (const juce::AudioBuffer<float>& audio, double sampleRate)
+{
+    // lautestes Stueck suchen, dann normierte Autokorrelation (45 Hz .. 1,6 kHz)
+    const int len = audio.getNumSamples(), win = (int) (sampleRate * 0.09), maxLag = (int) (sampleRate / 45.0), minLag = (int) (sampleRate / 1600.0);
+    if (len < win + maxLag + 8) return -1.0;
+    std::vector<float> m ((size_t) len, 0.0f);
+    for (int c = 0; c < audio.getNumChannels(); ++c)
+        for (int s = 0; s < len; ++s) m[(size_t) s] += audio.getSample (c, s);
+    int at = 0; double top = 0.0;
+    const int step = juce::jmax (256, win / 4);
+    for (int s = 0; s + win + maxLag < len; s += step)
+    {
+        double e = 0.0;
+        for (int i = 0; i < win; i += 4) e += (double) m[(size_t) (s + i)] * m[(size_t) (s + i)];
+        if (e > top) { top = e; at = s; }
+    }
+    if (top < 1.0e-6) return -1.0;
+    at = juce::jmin (len - win - maxLag - 2, at + (int) (sampleRate * 0.04));             // Anschlag ueberspringen
+    std::vector<double> notes;
+    for (int k = 0; k < 3; ++k)
+    {
+        const int from = juce::jmin (len - win - maxLag - 2, at + k * win / 2);
+        if (from < 0) return -1.0;
+        std::vector<double> r ((size_t) maxLag + 2, 0.0);
+        double best = 0.0;
+        for (int lag = minLag; lag <= maxLag; ++lag)
+        {
+            double xy = 0, xx = 1.0e-9, yy = 1.0e-9;
+            for (int i = 0; i < win; i += 2)
+            {
+                const double x = m[(size_t) (from + i)], y = m[(size_t) (from + i + lag)];
+                xy += x * y; xx += x * x; yy += y * y;
+            }
+            r[(size_t) lag] = xy / std::sqrt (xx * yy);
+            best = juce::jmax (best, r[(size_t) lag]);
+        }
+        if (best < 0.82) return -1.0;                                                      // Geraeusch, Drums, Akkord
+        // erstes klares Maximum nach dem ersten Nulldurchgang (keine Oktavfehler)
+        int lag = minLag;
+        while (lag < maxLag && r[(size_t) lag] > 0.5 * best) ++lag;
+        for (; lag < maxLag; ++lag)
+            if (r[(size_t) lag] > 0.9 * best && r[(size_t) lag] >= r[(size_t) lag - 1] && r[(size_t) lag] >= r[(size_t) lag + 1]) break;
+        if (lag >= maxLag) return -1.0;
+        const double a = r[(size_t) lag - 1], b = r[(size_t) lag], c = r[(size_t) lag + 1];
+        const double d = juce::jlimit (-0.5, 0.5, 0.5 * (a - c) / (a - 2.0 * b + c - 1.0e-12));
+        notes.push_back (69.0 + 12.0 * std::log2 (sampleRate / (lag + d) / 440.0));
+    }
+    std::sort (notes.begin(), notes.end());
+    return notes[2] - notes[0] < 0.8 ? notes[1] : -1.0;
+}
+
+/** nach Laden/Aufnehmen: Grundton setzen und einen Oszillator auf das Sample stellen, damit es sofort spielt */
+void K55Processor::makeSamplePlayable()
+{
+    if (sample == nullptr) return;
+    const double note = detectNote (sample->audio, sample->sampleRate);
+    lastDetected = (float) note;
+    if (note > 0.0) setParam (ParamID::smpRoot, (float) juce::jlimit (0, 127, juce::roundToInt (note)));
+    setParam (ParamID::smpStart, 0.0f);
+    setParam (ParamID::smpEnd, 1.0f);
+    for (auto* id : { ParamID::osc1Wave, ParamID::osc2Wave, ParamID::osc3Wave })
+        if (juce::roundToInt (raw (id)->load()) == ParamChoices::wSample && raw (ParamID::synthOn)->load() > 0.5f) return;   // spielt schon
+    // sauberer Ausgangspunkt: nur das Sample, Filter offen
+    for (auto& [id, v] : std::initializer_list<std::pair<const char*, float>> {
+             { ParamID::synthOn, 1.0f }, { ParamID::keysOn, 0.0f }, { ParamID::realOn, 0.0f },
+             { ParamID::osc1Wave, (float) ParamChoices::wSample }, { ParamID::osc1Oct, 2.0f }, { ParamID::osc1Tune, 0.0f }, { ParamID::osc1Level, 0.9f },
+             { ParamID::osc2Level, 0.0f }, { ParamID::osc3Level, 0.0f }, { ParamID::noiseLevel, 0.0f }, { ParamID::subLevel, 0.0f },
+             { ParamID::cutoff, 20000.0f }, { ParamID::resonance, 0.0f }, { ParamID::envAmount, 0.0f }, { ParamID::drive, 0.0f }, { ParamID::drift, 0.0f },
+             { ParamID::uniVoices, 0.0f }, { ParamID::voiceMode, 2.0f }, { ParamID::ampAttack, 0.002f }, { ParamID::ampSustain, 1.0f }, { ParamID::ampRelease, 0.15f } })
+        setParam (id, v);
+    presetTrim = 0.0f;
+    presetName = "Eigener Sound";
+    ++presetVersion;
+}
+
+bool K55Processor::importSample (const juce::File& f, juce::String& error)
+{
+    if (! loadSampleFile (f, error)) return false;
+    makeSamplePlayable();
+    return true;
 }
 
 bool K55Processor::loadSampleFile (const juce::File& f, juce::String& error)
@@ -684,10 +824,7 @@ void K55Processor::stopRecording()
 
 void K55Processor::timerCallback()
 {
-    // Fluegel-Samples erst laden, wenn ein Oszillator auf PIANO steht (spart Speicher und Startzeit)
-    if (! pianoWanted)
-        for (auto* id : { ParamID::osc1Wave, ParamID::osc2Wave, ParamID::osc3Wave })
-            if (juce::roundToInt (raw (id)->load()) == ParamChoices::wPiano) { pianoWanted = true; piano->ensureLoaded(); break; }
+    ensureInstruments();
     // Falls der Host gerade kein Audio rechnet, beendet der Message-Thread die Aufnahme selbst
     if (recState.load() == recStopping && juce::Time::getMillisecondCounter() - stopRequestedAt > 600)
     {
@@ -728,6 +865,7 @@ void K55Processor::finishRecording()
     redoStack.clear();
     editFile = juce::File();
     publishSources();
+    makeSamplePlayable();
 }
 
 // ---------------------------------------------------------------- Presets
@@ -764,8 +902,21 @@ void K55Processor::loadFactoryPreset (int index)
     if (! juce::isPositiveAndBelow (index, (int) list.size())) return;
     const auto& preset = list[(size_t) index];
     resetToDefaults();
+    // Die analogen Werks-Klaenge aus 1.x laufen auf den neuen Filtern und Huellkurven (eigene Presets und Projekte bleiben, wie sie sind)
+    {
+        const juce::String cat (preset.category), nm (preset.name);
+        if (cat == "Vintage Mono" || cat == "Analog Poly" || cat == "Poly Legenden")
+        {
+            setParam (ParamID::envModel, 1.0f);
+            setParam (ParamID::voiceVar, cat == "Vintage Mono" ? 0.15f : 0.7f);
+            setParam (ParamID::fltModel, nm.contains ("Acid") ? 3.0f : (nm.contains ("Bite") || nm.contains ("Screamer")) ? 4.0f
+                                       : (nm.contains ("Pad") || nm.contains ("Strings") || nm.startsWith ("Eight")) ? 2.0f : 1.0f);
+        }
+    }
     for (const auto& [id, value] : preset.values)
         setParam (id, value);
+    presetTrim = presetTrimFor (preset.name);
+    ensureInstruments();
     currentProgram = index;
     presetName = preset.name;
     ++presetVersion;
@@ -827,6 +978,7 @@ bool K55Processor::saveUserPreset (const juce::String& name, const juce::String&
     if (! folder.createDirectory()) return false;
     auto state = apvts.copyState();
     state.setProperty ("presetName", name, nullptr);
+    state.setProperty ("presetTrim", presetTrim.load(), nullptr);
     writeSourceInfo (state);
     if (auto xml = state.createXml())
     {
@@ -852,6 +1004,7 @@ bool K55Processor::loadUserPreset (const juce::File& file)
             if (auto* p = apvts.getParameter (child["id"].toString()))
                 p->setValueNotifyingHost (p->convertTo0to1 ((float) child["value"]));
     restoreSources (tree);
+    presetTrim = (float) tree.getProperty ("presetTrim", 0.0f);
     presetName = tree.getProperty ("presetName", file.getFileNameWithoutExtension()).toString();
     ++presetVersion;
     return true;
@@ -862,6 +1015,7 @@ void K55Processor::getStateInformation (juce::MemoryBlock& destData)
 {
     auto state = apvts.copyState();
     state.setProperty ("presetName", presetName, nullptr);
+    state.setProperty ("presetTrim", presetTrim.load(), nullptr);
     state.setProperty ("program", currentProgram, nullptr);
     state.setProperty ("uiScale", uiScale, nullptr);
     writeSourceInfo (state);
@@ -877,6 +1031,7 @@ void K55Processor::setStateInformation (const void* data, int sizeInBytes)
         {
             auto tree = juce::ValueTree::fromXml (*xml);
             presetName = tree.getProperty ("presetName", "").toString();
+            presetTrim = (float) tree.getProperty ("presetTrim", 0.0f);       // Projekte aus 1.x: 0 dB, also unveraendert
             currentProgram = (int) tree.getProperty ("program", 0);
             uiScale = juce::jlimit (0.7f, 1.6f, (float) tree.getProperty ("uiScale", 1.0f));
             // MIDI-Zuweisungen aus dem Projekt (fehlen sie, bleiben die Standard-Zuweisungen)

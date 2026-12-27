@@ -1,4 +1,4 @@
-K-54 S · Keller54 · by Frank E.
+K-54 Synth · Keller54 · by Frank E.
 ==============================
 
 INSTALLIEREN
@@ -8,15 +8,15 @@ INSTALLIEREN
    auf "Weitere Informationen" > "Trotzdem ausführen" klicken.
 
 Installiert werden:
-- VST3:  C:\Programme\Gemeinsame Dateien\VST3\K-54 S.vst3
-- App:   C:\Programme\Keller54\K-54 S\K-54 S.exe (Startmenü > Keller54)
+- VST3:  C:\Programme\Gemeinsame Dateien\VST3\K-54 Synth.vst3
+- App:   C:\Programme\Keller54\K-54 Synth\K-54 Synth.exe (Startmenü > Keller54)
 
 IN DER DAW
 Plugins neu scannen lassen, dann bei den Instrumenten
-"Keller54 > K-54 S" laden.
+"Keller54 > K-54 Synth" laden.
 
 KOMPLETE KONTROL (A61)
-Preferences > Plug-ins > Rescan, dann K-54 S laden.
+Preferences > Plug-ins > Rescan, dann K-54 Synth laden.
 
 SAMPLES
 Reiter SAMPLE: Datei laden oder hineinziehen, oder mit REC vom
@@ -29,5 +29,5 @@ Oszillator auf WAVETABLE / SAMPLE / PIANO stellen.
 Flügel-Samples: Salamander Grand Piano V3 von Alexander Holm (CC BY 3.0).
 
 DEINSTALLIEREN
-Startmenü > Keller54 > K-54 S deinstallieren
+Startmenü > Keller54 > K-54 Synth deinstallieren
 (oder Einstellungen > Apps).

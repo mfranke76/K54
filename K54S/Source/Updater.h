@@ -250,7 +250,7 @@ private:
     {
         set (Phase::Checking, "Verbinde mit keller54.de ...", 0.0);
         int st = 0;
-        const auto dev = "K-54 S " + installedVersion() + " (" + juce::SystemStats::getOperatingSystemName() + ")";
+        const auto dev = "K-54 Synth " + installedVersion() + " (" + juce::SystemStats::getOperatingSystemName() + ")";
         auto* body = new juce::DynamicObject();
         body->setProperty ("device", dev);
         const auto start = getJson ("device/start", juce::JSON::toString (juce::var (body), true), {}, st);

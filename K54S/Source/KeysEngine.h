@@ -8,7 +8,7 @@
 #include "Parameters.h"
 
 // ============================================================================
-//  K-54 S  ·  KEYS-Ebene (1.2.0)
+//  K-54 Synth  ·  KEYS-Ebene (1.2.0)
 //  Eigene Klangmodelle neben dem Synth – alles synthetisch, keine Aufnahmen:
 //    Funk Clav       – Saite (Karplus-Strong) + Tonabnehmer-Kamm + Tonschalter
 //    Tine Piano      – Stimmgabel-Zinke + Glocken-Oberton + nichtlinearer Pickup

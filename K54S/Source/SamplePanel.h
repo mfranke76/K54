@@ -135,7 +135,7 @@ public:
     {
         using namespace K54Colours;
         auto b = getLocalBounds().toFloat();
-        g.setColour (juce::Colour (0xff0E0E10));
+        g.setColour (K54Colours::deep);
         g.fillRoundedRectangle (b, 6.0f);
 
         auto s = proc.getSample();
@@ -145,7 +145,7 @@ public:
             g.drawRoundedRectangle (b.reduced (0.5f), 6.0f, dragOver ? 2.0f : 1.0f);
             g.setColour (creamDim.withAlpha (0.6f));
             g.setFont (K54Fonts::make (K54Fonts::syncopate(), 10.0f, 0.15f));
-            g.drawFittedText (ParamChoices::u8 ("AUDIODATEI HIER HINEINZIEHEN (FINDER / DAW)\nODER \xc2\xbbLADEN\xc2\xab / \xc2\xbbREC\xc2\xab DR\xc3\x9c" "CKEN"),
+            g.drawFittedText (ParamChoices::u8 ("Zieh hier eine Audiodatei hinein\noder klick zum Laden. Zum Einspielen: Aufnehmen."),
                               getLocalBounds().reduced (10), juce::Justification::centred, 3);
             return;
         }
@@ -237,17 +237,17 @@ public:
         g.setColour (creamDim);
         g.setFont (K54Fonts::make (K54Fonts::syncopate(), 8.5f, 0.1f));
         const double secs = (double) s->length() / s->sampleRate;
-        juce::String info = s->name.toUpperCase() + "   " + juce::String (secs, 2) + " S   "
-                          + (s->isStereo() ? "STEREO" : "MONO") + "   " + juce::String (juce::roundToInt (s->sampleRate)) + " HZ";
+        juce::String info = s->name + "   " + juce::String (secs, 2) + " s   "
+                          + (s->isStereo() ? "Stereo" : "Mono") + "   " + juce::String (juce::roundToInt (s->sampleRate)) + " Hz";
         const float db = value (ParamID::smpGain);
-        if (std::abs (db) > 0.05f) info << "   " << (db > 0 ? "+" : "") << juce::String (db, 1) << " DB";
+        if (std::abs (db) > 0.05f) info << "   " << (db > 0 ? "+" : "") << juce::String (db, 1) << " dB";
         g.drawText (info, getLocalBounds().reduced (10, 4).removeFromBottom (14), juce::Justification::centredRight);
         juce::String left;
         if (hasSelection())
-            left << ParamChoices::u8 ("AUSWAHL ") << fmtTime (selA * secs) << " - " << fmtTime (selB * secs)
+            left << ParamChoices::u8 ("Auswahl ") << fmtTime (selA * secs) << " - " << fmtTime (selB * secs)
                  << "  (" << fmtTime ((selB - selA) * secs) << ")";
         else if (isZoomed())
-            left << "ZOOM " << fmtTime (viewStart * secs) << " - " << fmtTime ((viewStart + viewLen) * secs);
+            left << "Zoom " << fmtTime (viewStart * secs) << " - " << fmtTime ((viewStart + viewLen) * secs);
         if (left.isNotEmpty())
             g.drawText (left, getLocalBounds().reduced (10, 4).removeFromBottom (14), juce::Justification::centredLeft);
 
@@ -424,8 +424,8 @@ private:
     }
     static juce::String fmtTime (double sec)
     {
-        if (sec < 10.0) return juce::String (sec, 3) + " S";
-        return juce::String (sec, 2) + " S";
+        if (sec < 10.0) return juce::String (sec, 3) + " s";
+        return juce::String (sec, 2) + " s";
     }
 
     /** Min/Max je Bildschirmspalte, nur neu berechnet wenn sich Ansicht oder Sample aendern */
@@ -494,7 +494,7 @@ public:
     {
         using namespace K54Colours;
         auto b = getLocalBounds().toFloat();
-        g.setColour (juce::Colour (0xff0E0E10));
+        g.setColour (K54Colours::deep);
         g.fillRoundedRectangle (b, 6.0f);
         g.setColour (dragOver ? gold : line);
         g.drawRoundedRectangle (b.reduced (0.5f), 6.0f, dragOver ? 2.0f : 1.0f);
@@ -529,7 +529,7 @@ public:
 
         g.setColour (creamDim);
         g.setFont (K54Fonts::make (K54Fonts::syncopate(), 8.5f, 0.1f));
-        g.drawText (table->name.toUpperCase() + ParamChoices::u8 ("  \xc2\xb7  ") + juce::String (F) + ParamChoices::u8 (" FRAMES  \xc2\xb7  POS ") + juce::String (juce::roundToInt (pos * 100.0f)) + " %",
+        g.drawText (table->name + ParamChoices::u8 ("  \xc2\xb7  ") + juce::String (F) + ParamChoices::u8 (" Frames  \xc2\xb7  Position ") + juce::String (juce::roundToInt (pos * 100.0f)) + " %",
                     getLocalBounds().reduced (10, 4).removeFromBottom (14), juce::Justification::centredRight);
     }
     bool dragOver = false;
@@ -547,13 +547,13 @@ public:
     explicit SamplePanel (K55Processor& p) : KitPanel (p), wave (p), browser (p)
     {
         start   = &knob (ParamID::smpStart, "Start");
-        end     = &knob (ParamID::smpEnd, "End");
-        loopSt  = &knob (ParamID::smpLoopStart, "Loop Pos");
+        end     = &knob (ParamID::smpEnd, "Ende");
+        loopSt  = &knob (ParamID::smpLoopStart, "Loop-Start");
         loop    = &choice (ParamID::smpLoop, "Loop");
-        root    = &knob (ParamID::smpRoot, "Root Key");
-        keyTrk  = &toggle (ParamID::smpKeyTrack, "KEY TRACK", "An: Sample folgt der Tastatur (chromatisch). Aus: immer Originaltonhoehe");
-        oneShot = &toggle (ParamID::smpOneShot, "ONE-SHOT", "Sample spielt nach dem Loslassen der Taste zu Ende (nur ohne Loop)");
-        volume  = &knob (ParamID::smpGain, "Volume", true);
+        root    = &knob (ParamID::smpRoot, "Grundton");
+        keyTrk  = &toggle (ParamID::smpKeyTrack, "Folgt Tasten", "An: Sample folgt der Tastatur (chromatisch). Aus: immer Originaltonhoehe");
+        oneShot = &toggle (ParamID::smpOneShot, "Ganz abspielen", "Sample spielt nach dem Loslassen der Taste zu Ende (nur ohne Loop)");
+        volume  = &knob (ParamID::smpGain, "Pegel", true);
         volume->s.setTooltip ("Lautstaerke des Samples (-24 bis +24 dB). Doppelklick = 0 dB");
 
         // Bearbeiten wie in einer DAW
@@ -593,9 +593,9 @@ public:
             b->getProperties().set ("fontSize", 15.0f);
 
         inMode  = &choice (ParamID::inMode, "Eingang");
-        inGain  = &knob (ParamID::inGain, "Gain", true);
-        inAuto  = &toggle (ParamID::inAuto, "AUTO-START", "Aufnahme startet erst, wenn ein Signal kommt");
-        inMon   = &toggle (ParamID::inMonitor, "MONITOR", "Eingang mithoeren");
+        inGain  = &knob (ParamID::inGain, "Pegel", true);
+        inAuto  = &toggle (ParamID::inAuto, "Auto-Start", "Aufnahme startet erst, wenn ein Signal kommt");
+        inMon   = &toggle (ParamID::inMonitor, "Mithören", "Eingang mithoeren");
 
         for (auto* b : { &loadBtn, &recBtn, &stopBtn, &toWtBtn, &clearBtn, &wtLoadBtn, &osc1Btn, &osc2Btn, &osc3Btn })
             addAndMakeVisible (b);
@@ -671,19 +671,19 @@ public:
             auto a = secSample.reduced (10).withTrimmedTop (22);
             auto row = a.removeFromTop (28);
             loadBtn.setBounds (row.removeFromLeft (84));  row.removeFromLeft (6);
-            recBtn.setBounds (row.removeFromLeft (84));   row.removeFromLeft (6);
+            recBtn.setBounds (row.removeFromLeft (112));   row.removeFromLeft (6);
             stopBtn.setBounds (row.removeFromLeft (70));  row.removeFromLeft (6);
             toWtBtn.setBounds (row.removeFromLeft (130)); row.removeFromLeft (6);
             clearBtn.setBounds (row.removeFromLeft (76));
             recInfo = row.reduced (10, 0);
             a.removeFromTop (8);
-            wave.setBounds (a.removeFromTop (138));
+            wave.setBounds (a.removeFromTop (juce::jmax (138, getHeight() - 272)));
             a.removeFromTop (6);
             {
                 auto er = a.removeFromTop (24);
                 auto put = [&er] (juce::Component& c, int w) { c.setBounds (er.removeFromLeft (w)); er.removeFromLeft (4); };
-                put (trimBtn, 80); put (cutBtn, 58); put (muteBtn, 50); put (fadeInBtn, 56); put (fadeOutBtn, 64);
-                put (normBtn, 44); put (revBtn, 50);
+                put (trimBtn, 88); put (cutBtn, 66); put (muteBtn, 50); put (fadeInBtn, 52); put (fadeOutBtn, 54);
+                put (normBtn, 48); put (revBtn, 52);
                 auto right = er;
                 zoomAllBtn.setBounds (right.removeFromRight (50)); right.removeFromRight (4);
                 zoomInBtn.setBounds (right.removeFromRight (26));  right.removeFromRight (4);
@@ -711,7 +711,7 @@ public:
         }
         {
             auto tabs = secRight.reduced (10, 8).removeFromTop (22);
-            inputTab.setBounds (tabs.removeFromRight (150));
+            inputTab.setBounds (tabs.removeFromRight (112));
             tabs.removeFromRight (6);
             browseTab.setBounds (tabs.removeFromRight (100));
             browser.setBounds (secRight.reduced (10).withTrimmedTop (28));
@@ -734,44 +734,52 @@ public:
             osc3Btn.setBounds (row.removeFromLeft (62));
             wtLoadBtn.setBounds (row.removeFromRight (110));
             a.removeFromTop (8);
-            wtView.setBounds (a.removeFromTop (150));
+            wtView.setBounds (a.removeFromTop (juce::jmax (150, getHeight() - 222)));
             hintWt = a.withTrimmedTop (4);
         }
     }
 
     void paint (juce::Graphics& g) override
     {
-        drawSection (g, secSample, "SAMPLE");
-        drawSection (g, secRight,  rightPage == 0 ? "LOOPS" : "INPUT");
+        drawSection (g, secSample, "Eigener Sound");
+        drawSection (g, secRight,  rightPage == 0 ? "Loops" : "Eingang");
         if (rightPage == 1)
         {
-            drawSubtitle (g, subIn, ParamChoices::u8 ("AUFNAHME-EINGANG"));
-            drawSubtitle (g, subWt, "WAVETABLE DES OSZILLATORS");
+            drawSubtitle (g, subIn, ParamChoices::u8 ("Aufnahme"));
+            drawSubtitle (g, subWt, "Wavetable des Oszillators");
         }
 
         g.setFont (K54Fonts::make (K54Fonts::syncopateBold(), 9.5f, 0.12f));
         g.setColour (recColour());
         g.drawText (recText(), recInfo, juce::Justification::centredLeft);
 
-        drawHint (g, hint, ParamChoices::u8 (
-            "SPIELEN: AUF DER SYNTH-SEITE BEI EINEM OSZILLATOR \xc2\xbbSAMPLE\xc2\xab W\xc3\x84HLEN. "
-            "MARKEN S / E / LOOP ZIEHEN, SONST ZIEHEN = AUSWAHL (DOPPELKLICK = ALLES). MAUSRAD / TRACKPAD = ZOOM, SEITLICH WISCHEN = VERSCHIEBEN. "
-            "SCHNITTE LANDEN AUF NULLDURCHG\xc3\x84NGEN, DAS ORIGINAL BLEIBT ERHALTEN (\xc2\xbb(BEARBEITET)\xc2\xab IM ORDNER K-54 S SAMPLES)."));
+        drawHint (g, hint, hintText());
         if (rightPage == 1)
         drawHint (g, hintWt, proc.hasAudioInput()
-            ? ParamChoices::u8 ("TABELLE \xc2\xbbUSER\xc2\xab = DEINE EIGENE WAVETABLE (DATEI ODER \xc2\xbb\xe2\x86\x92 WAVETABLE\xc2\xab). IN LOGIC DEN EINGANG \xc3\x9c" "BER \xc2\xbbSIDECHAIN\xc2\xab OBEN IM PLUG-IN-FENSTER W\xc3\x84HLEN.")
-            : ParamChoices::u8 ("KEIN AUDIO-EINGANG AKTIV: IN DER DAW DEN SIDECHAIN-EINGANG W\xc3\x84HLEN, IN DER APP UNTER OPTIONS \xe2\x86\x92 AUDIO DAS INTERFACE."));
+            ? ParamChoices::u8 ("In Logic wählst du den Eingang oben im Plug-in-Fenster unter „Side Chain“.")
+            : ParamChoices::u8 ("Kein Audio-Eingang aktiv. In der DAW den Sidechain-Eingang wählen, in der App unter Options das Interface."));
     }
 
+    void startLoad() { chooseFile (false); }
+
 private:
+    juce::String hintText() const
+    {
+        const float n = proc.lastDetected.load();
+        juce::String t;
+        if (proc.getSample() != nullptr)
+            t = n > 0.0f ? ParamChoices::u8 ("Grundton erkannt: ") + juce::MidiMessage::getMidiNoteName (juce::roundToInt (n), true, true, 3) + ParamChoices::u8 (". Du kannst sofort spielen. ")
+                         : ParamChoices::u8 ("Kein klarer Grundton erkannt. Falls nötig, unter „Grundton“ einstellen. ");
+        return t + ParamChoices::u8 ("Marken S und E mit der Maus ziehen, sonst wählst du einen Bereich aus. Mausrad zoomt. Dein Original bleibt immer erhalten.");
+    }
     juce::String recText() const
     {
         switch (proc.getRecState())
         {
-            case K55Processor::recArmed:   return ParamChoices::u8 ("\xe2\x97\x8f WARTE AUF SIGNAL ...");
-            case K55Processor::recRunning: return ParamChoices::u8 ("\xe2\x97\x8f AUFNAHME ") + juce::String (proc.getRecordedSeconds(), 1) + " S";
+            case K55Processor::recArmed:   return ParamChoices::u8 ("\xe2\x97\x8f Warte auf Signal ...");
+            case K55Processor::recRunning: return ParamChoices::u8 ("\xe2\x97\x8f Aufnahme ") + juce::String (proc.getRecordedSeconds(), 1) + " s";
             case K55Processor::recStopping:
-            case K55Processor::recFinished: return "SPEICHERE ...";
+            case K55Processor::recFinished: return "Speichere ...";
             default: break;
         }
         return lastError;
@@ -802,8 +810,8 @@ public:
     {
         juce::String err;
         lastFolder = f.getParentDirectory();
-        const bool ok = wavetable ? proc.loadWavetableFile (f, err) : proc.loadSampleFile (f, err);
-        lastError = ok ? juce::String() : err.toUpperCase();
+        const bool ok = wavetable ? proc.loadWavetableFile (f, err) : proc.importSample (f, err);
+        lastError = ok ? juce::String() : err;
         repaint();
     }
 
@@ -843,20 +851,20 @@ private:
         for (auto* b : { &normBtn, &revBtn, &zoomInBtn, &zoomOutBtn, &zoomAllBtn }) b->setEnabled (has);
         undoBtn.setEnabled (proc.canUndoSampleEdit());
         redoBtn.setEnabled (proc.canRedoSampleEdit());
-        zoomAllBtn.setButtonText (sel && ! wave.isZoomed() ? "AUSW." : "ALLES");
+        zoomAllBtn.setButtonText (sel && ! wave.isZoomed() ? "Auswahl" : "Alles");
     }
 
     SampleWaveView wave;
     WavetableView wtView;
-    juce::TextButton trimBtn { "ZUSCHNEIDEN" }, cutBtn { ParamChoices::u8 ("L\xc3\x96SCHEN") }, muteBtn { "STILLE" },
-                     fadeInBtn { "FADE IN" }, fadeOutBtn { "FADE OUT" }, normBtn { "NORM" }, revBtn { ParamChoices::u8 ("\xe2\x87\x86 REV") },
+    juce::TextButton trimBtn { "Zuschneiden" }, cutBtn { ParamChoices::u8 ("Löschen") }, muteBtn { "Stille" },
+                     fadeInBtn { "Einbl." }, fadeOutBtn { "Ausbl." }, normBtn { "Norm" }, revBtn { ParamChoices::u8 ("\xe2\x87\x86 Rev") },
                      undoBtn { ParamChoices::u8 ("\xe2\x86\xb6") }, redoBtn { ParamChoices::u8 ("\xe2\x86\xb7") },
-                     zoomOutBtn { ParamChoices::u8 ("\xe2\x88\x92") }, zoomInBtn { "+" }, zoomAllBtn { "ALLES" },
-                     selToMarkBtn { "S/E SETZEN" };
+                     zoomOutBtn { ParamChoices::u8 ("\xe2\x88\x92") }, zoomInBtn { "+" }, zoomAllBtn { "Alles" },
+                     selToMarkBtn { "Marken setzen" };
     bool lastHasSample = false;
     MiniMeter inMeter;
-    juce::TextButton loadBtn { "LADEN" }, recBtn { ParamChoices::u8 ("\xe2\x97\x8f REC") }, stopBtn { "STOP" }, toWtBtn { ParamChoices::u8 ("\xe2\x86\x92 WAVETABLE") },
-                     clearBtn { "LEEREN" }, wtLoadBtn { "WT LADEN" }, osc1Btn { "OSC 1" }, osc2Btn { "OSC 2" }, osc3Btn { "OSC 3" };
+    juce::TextButton loadBtn { "Laden" }, recBtn { ParamChoices::u8 ("\xe2\x97\x8f Aufnehmen") }, stopBtn { "Stopp" }, toWtBtn { ParamChoices::u8 ("\xe2\x86\x92 Wavetable") },
+                     clearBtn { "Leeren" }, wtLoadBtn { "WT laden" }, osc1Btn { "Osz 1" }, osc2Btn { "Osz 2" }, osc3Btn { "Osz 3" };
     std::unique_ptr<juce::FileChooser> chooser;
     juce::File lastFolder;
     juce::String lastError;
@@ -867,6 +875,6 @@ private:
     Toggle *keyTrk = nullptr, *oneShot = nullptr, *inAuto = nullptr, *inMon = nullptr;
     juce::Rectangle<int> secSample, secRight, subIn, subWt, recInfo, hint, hintWt;
     SampleBrowser browser;
-    juce::TextButton browseTab { "BROWSER" }, inputTab { "INPUT & WT" };
+    juce::TextButton browseTab { "Browser" }, inputTab { "Eingang & WT" };
     int rightPage = 0;
 };

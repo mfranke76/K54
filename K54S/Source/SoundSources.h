@@ -8,6 +8,7 @@
 #include <atomic>
 #include "Parameters.h"
 #include "BinaryData.h"
+#include "RealEngine.h"
 
 /** Kleine Radix-2-FFT (komplex, in-place) fuer die Wavetable-Berechnung */
 inline void k55Fft (std::vector<std::complex<double>>& a, bool inverse)
@@ -39,7 +40,7 @@ inline void k55Fft (std::vector<std::complex<double>>& a, bool inverse)
 }
 
 // ============================================================================
-//  K-54 S Klangquellen: Wavetables (bandbegrenzt, je Oktave eine Stufe) + Samples
+//  K-54 Synth Klangquellen: Wavetables (bandbegrenzt, je Oktave eine Stufe) + Samples
 // ============================================================================
 
 struct Wavetable
@@ -299,107 +300,6 @@ public:
     std::vector<std::shared_ptr<Wavetable>> tables;   // Index wie ParamChoices::tables (ohne "User")
 };
 
-
-// ---------------------------------------------------------------------------
-//  Konzertfluegel-Samples (Salamander Grand Piano V3, Alexander Holm, CC BY 3.0)
-//  30 Zonen (alle 3 Halbtoene), als OGG eingebettet, beim ersten Gebrauch im Hintergrund geladen,
-//  als 16 Bit gespeichert (halber Speicher)
-struct PianoZone
-{
-    std::vector<int16_t> d;      // L/R verschachtelt
-    int len = 0, root = 60;
-    double sampleRate = 44100.0;
-
-    int length() const noexcept { return len; }
-    bool isStereo() const noexcept { return true; }
-    float read (int ch, double pos) const noexcept
-    {
-        const int i = (int) pos;
-        const float t = (float) (pos - i);
-        auto at = [&] (int k) { return (float) d[(size_t) (juce::jlimit (0, len - 1, k) * 2 + ch)] * (1.0f / 32768.0f); };
-        const float xm1 = at (i - 1), x0 = at (i), x1 = at (i + 1), x2 = at (i + 2);
-        const float c1 = 0.5f * (x1 - xm1);
-        const float c2 = xm1 - 2.5f * x0 + 2.0f * x1 - 0.5f * x2;
-        const float c3 = 0.5f * (x2 - xm1) + 1.5f * (x0 - x1);
-        return ((c3 * t + c2) * t + c1) * t + x0;
-    }
-};
-
-class PianoSet : private juce::Thread
-{
-public:
-    PianoSet() : juce::Thread ("K-54 S Piano") {}
-    ~PianoSet() override { stopThread (5000); }
-
-    void ensureLoaded() { if (! started.exchange (true)) startThread(); }
-    bool isReady() const noexcept { return ready.load(); }
-    /** Zone fuer eine MIDI-Note (nur gueltig, wenn isReady()) */
-    const PianoZone* zoneFor (int note) const noexcept
-    {
-        const int z = map[(size_t) juce::jlimit (0, 127, note)];
-        return z >= 0 ? &zones[(size_t) z] : nullptr;
-    }
-    /** Fuer den Test: wartet, bis alles geladen ist */
-    bool waitUntilReady (int ms) { ensureLoaded(); const auto end = juce::Time::getMillisecondCounter() + (juce::uint32) ms;
-                                   while (! ready && juce::Time::getMillisecondCounter() < end) juce::Thread::sleep (20); return ready; }
-
-private:
-    static int noteFromName (const juce::String& n)    // "piano_Ds4.ogg" -> 63
-    {
-        auto core = n.fromFirstOccurrenceOf ("piano_", false, false).upToFirstOccurrenceOf (".", false, false);
-        if (core.length() < 2) return -1;
-        static const juce::String letters ("C D EF G A B");
-        int pc = letters.indexOfChar (core[0]);
-        int p = 1;
-        if (core[1] == 's') { ++pc; ++p; }
-        const int oct = core.substring (p).getIntValue();
-        return pc < 0 ? -1 : (oct + 1) * 12 + pc;
-    }
-
-    void run() override
-    {
-        juce::OggVorbisAudioFormat ogg;
-        std::vector<PianoZone> zs;
-        for (int r = 0; r < BinaryData::namedResourceListSize; ++r)
-        {
-            if (threadShouldExit()) return;
-            const juce::String file (BinaryData::getNamedResourceOriginalFilename (BinaryData::namedResourceList[r]));
-            if (! file.startsWith ("piano_")) continue;
-            int size = 0;
-            const char* data = BinaryData::getNamedResource (BinaryData::namedResourceList[r], size);
-            std::unique_ptr<juce::AudioFormatReader> rd (ogg.createReaderFor (new juce::MemoryInputStream (data, (size_t) size, false), true));
-            if (rd == nullptr) continue;
-            PianoZone z;
-            z.root = noteFromName (file);
-            z.sampleRate = rd->sampleRate;
-            z.len = (int) rd->lengthInSamples;
-            juce::AudioBuffer<float> b (2, z.len);
-            rd->read (&b, 0, z.len, 0, true, true);
-            z.d.resize ((size_t) z.len * 2);
-            for (int s = 0; s < z.len; ++s)
-                for (int c = 0; c < 2; ++c)
-                    z.d[(size_t) s * 2 + (size_t) c] = (int16_t) juce::jlimit (-32767, 32767, juce::roundToInt (b.getSample (c, s) * 32767.0f));
-            if (z.root > 0) zs.push_back (std::move (z));
-        }
-        std::sort (zs.begin(), zs.end(), [] (const PianoZone& a, const PianoZone& b) { return a.root < b.root; });
-        zones = std::move (zs);
-        for (int n = 0; n < 128; ++n)
-        {
-            int best = -1, dist = 1000;
-            for (int z = 0; z < (int) zones.size(); ++z)
-            {
-                const int d = std::abs (zones[(size_t) z].root - n);
-                if (d < dist) { dist = d; best = z; }
-            }
-            map[(size_t) n] = best;
-        }
-        ready = true;
-    }
-
-    std::vector<PianoZone> zones;
-    std::array<int, 128> map {};
-    std::atomic<bool> started { false }, ready { false };
-};
 
 // ---------------------------------------------------------------------------
 //  Geladenes oder aufgenommenes Sample

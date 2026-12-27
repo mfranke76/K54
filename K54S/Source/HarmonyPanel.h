@@ -9,13 +9,13 @@ class HarmonyPanel : public KitPanel, private juce::Timer
 public:
     explicit HarmonyPanel (K55Processor& p) : KitPanel (p)
     {
-        onBtn   = &toggle (ParamID::harmOn, "HARMONIE AN", "Automatische Harmonien ein-/ausschalten");
+        onBtn   = &toggle (ParamID::harmOn, "Harmonie an", "Automatische Harmonien ein-/ausschalten");
         key     = &choice (ParamID::harmKey, "Tonart");
         scale   = &choice (ParamID::harmScale, "Skala");
         voicing = &choice (ParamID::harmVoicing, "Lage");
-        level   = &knob (ParamID::harmLevel, ParamChoices::u8 ("LAUTST\xc3\x84RKE"));
+        level   = &knob (ParamID::harmLevel, ParamChoices::u8 ("Lautstärke"));
         const char* ids[]   { ParamID::harm3, ParamID::harm5, ParamID::harm7, ParamID::harm9, ParamID::harmOctUp, ParamID::harmOctDn };
-        const char* names[] { "TERZ", "QUINTE", "SEPTIME", "NONE", "OKTAVE +", "OKTAVE -" };
+        const char* names[] { "Terz", "Quinte", "Septime", "None", "Oktave +", "Oktave -" };
         const char* tips[]  { "Terz dazu (leitereigen: Dur oder Moll passend zur Tonart)", "Quinte dazu", "Septime dazu (Jazz/Soul-Farbe)",
                               "None dazu (9, offener Klang)", "Grundton eine Oktave hoeher", "Grundton eine Oktave tiefer (Bass-Fundament)" };
         for (int i = 0; i < 6; ++i) voices[i] = &toggle (ids[i], names[i], tips[i]);
@@ -59,13 +59,10 @@ public:
     void paint (juce::Graphics& g) override
     {
         using namespace K54Colours;
-        drawSection (g, secHarm, "HARMONIZER");
-        drawSection (g, secChord, "AKKORD");
-        drawSubtitle (g, subVoices, "STIMMEN, DIE DAZUKOMMEN");
-        drawHint (g, hint, ParamChoices::u8 (
-            "JEDE TASTE WIRD ZUM AKKORD. LEITEREIGEN: DIE TERZ IST AUTOMATISCH DUR ODER MOLL \xe2\x80\x93 PASSEND ZUR TONART. "
-            "\xc2\xbb" "AKKORD (FEST)\xc2\xab SCHIEBT IMMER DENSELBEN AKKORD MIT. AM BESTEN IM VOICE-MODUS POLY. "
-            "DER KNOPF \xc2\xbbHARMONIE\xc2\xab OBEN SCHALTET ES AUCH VON JEDER SEITE AUS EIN UND AUS."));
+        drawSection (g, secHarm, "Harmonien");
+        drawSection (g, secChord, "Akkord");
+        drawSubtitle (g, subVoices, "Stimmen, die dazukommen");
+        drawHint (g, hint, ParamChoices::u8 ("Aus jeder Taste wird ein Akkord. Die Terz richtet sich nach der Tonart, also Dur oder Moll. „Akkord (fest)“ schiebt immer denselben Akkord mit."));
 
         const bool on = proc.apvts.getRawParameterValue (ParamID::harmOn)->load() > 0.5f;
         const int root = proc.harmonizer.lastRoot.load();
@@ -86,7 +83,7 @@ public:
         juce::StringArray names;
         auto sorted = chord; sorted.sort();
         for (int n : sorted) names.add (juce::MidiMessage::getMidiNoteName (n, true, true, 3));
-        g.drawText (on ? names.joinIntoString (ParamChoices::u8 ("  \xc2\xb7  ")) : juce::String ("HARMONIZER IST AUS"),
+        g.drawText (on ? names.joinIntoString (ParamChoices::u8 ("  \xc2\xb7  ")) : juce::String ("Harmonien sind aus"),
                     chordText, juce::Justification::centredLeft);
 
         // Mini-Tastatur: 2 Oktaven, Leitertoene markiert, letzter Akkord leuchtet
@@ -127,7 +124,7 @@ public:
             }
         g.setFont (K54Fonts::make (K54Fonts::syncopate(), 8.0f, 0.2f));
         g.setColour (creamDim.withAlpha (0.7f));
-        g.drawText (ParamChoices::u8 ("\xe2\x97\x8f LEITERTON    GOLD = GESPIELT    BLAU = HARMONIE"), legend.removeFromTop (14), juce::Justification::centredLeft);
+        g.drawText (ParamChoices::u8 ("Punkt: Leiterton     Gold: gespielt     Blau: Harmonie"), legend.removeFromTop (14), juce::Justification::centredLeft);
     }
 
 private:

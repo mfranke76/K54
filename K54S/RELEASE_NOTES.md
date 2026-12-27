@@ -1,4 +1,24 @@
-K-54 S · Keller54 · by Frank E. – BETA
+K-54 Synth 2.0 · Keller54 · by Frank E. (Beta)
+
+Aus dem K-54 S wird der K-54 Synth. Deine Presets, Samples und Projekte bleiben erhalten, die alte Version wird beim Installieren ersetzt.
+
+Neu in 2.0:
+- Neue Oberfläche: heller, aufgeräumt, gut lesbar. Jede Aufgabe hat ihre Farbe: Klangquelle gold, Filter koralle, Hüllkurven grün, Bewegung blau, Effekte flieder
+- Startseite: Klang aussuchen, Ebenen mischen, sechs große Regler
+- Echter Konzertflügel in vier Anschlagstärken, mit Dämpfergeräusch, Pedal und mitschwingenden Saiten. Dazu Pop-Flügel, Filz-Klavier und altes Klavier
+- Echte Instrumente: Streicher, Pizzicato, Violine, Celli, Kontrabass, Harfe, Flöte, Klarinette, Oboe, Trompete, Waldhorn, Posaune, Bläsersatz, Marimba, Glockenspiel
+- Fünf Filter-Charaktere zum Umschalten: Klassik, Fett, Samt, Acid, Biss
+- Analoge Hüllkurven und Streuung: jede Stimme klingt ein wenig anders, wie bei einem alten Poly-Synth
+- Wellenform, Filterkurve und Hüllkurven siehst du jetzt und kannst Filter und Hüllkurven mit der Maus ziehen
+- Eigene Sounds laden oder einspielen: der Grundton wird erkannt, du kannst sofort spielen
+- Neuer, weicherer Hall und rund 40 neue Klänge, alle Werks-Klänge sind jetzt ähnlich laut
+- MIDI-Learn: Rechtsklick auf einen Regler, dann am Controller drehen
+
+Projekte aus 1.x behalten Filter und Hüllkurven, nur der Hall und der Flügel klingen neu.
+
+Flügel: Salamander Grand Piano V3, Alexander Holm, CC BY 3.0. Orchester: VSCO 2 CE, CC0.
+
+---
 
 Neu in 1.6.0 – Hardware-Regler und Automation in jeder DAW (Beta):
 - MIDI-Learn: Rechtsklick auf einen Regler, ein Auswahlfeld oder einen Schalter > „MIDI lernen …“, dann am Controller einen Regler, Fader oder Taster bewegen – fertig

@@ -12,7 +12,7 @@ endif()
 # Windows: Laufzeitbibliothek statisch einbinden (kein extra "Visual C++ Redistributable" noetig)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
-project(K55 VERSION 1.6.0 LANGUAGES C CXX)
+project(K55 VERSION 2.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -43,15 +43,15 @@ juce_add_plugin(K55
     COMPANY_WEBSITE             ""
     COMPANY_COPYRIGHT           "Keller54 / Frank E."
     BUNDLE_ID                   "de.keller54.k54s"
-    PRODUCT_NAME                "K-54 S"
-    PLUGIN_NAME                 "K-54 S"
-    DESCRIPTION                 "Analog-, Wavetable- und Sample-Synthesizer von Keller54"
+    PRODUCT_NAME                "K-54 Synth"
+    PLUGIN_NAME                 "K-54 Synth"
+    DESCRIPTION                 "Synthesizer, Fluegel, Orchester und eigene Samples von Keller54"
     PLUGIN_MANUFACTURER_CODE    Kl54
     PLUGIN_CODE                 K5S1
     FORMATS                     ${K55_FORMATS}
     IS_SYNTH                    TRUE
     MICROPHONE_PERMISSION_ENABLED TRUE
-    MICROPHONE_PERMISSION_TEXT  "Der K-54 S nimmt Samples vom Audio-Eingang auf."
+    MICROPHONE_PERMISSION_TEXT  "Der K-54 Synth nimmt Samples vom Audio-Eingang auf."
     NEEDS_MIDI_INPUT            TRUE
     NEEDS_MIDI_OUTPUT           FALSE
     IS_MIDI_EFFECT              FALSE
@@ -60,41 +60,24 @@ juce_add_plugin(K55
     VST3_CATEGORIES             Instrument Synth
     COPY_PLUGIN_AFTER_BUILD     ${K55_COPY_AFTER_BUILD})
 
+if(APPLE)
+    set(K55_BANK "")          # Mac: liegt einmal im Bundle statt je Prozessor-Typ im Programm
+else()
+    set(K55_BANK Resources/bundle/Instrumente/instrumente.k54bank)
+endif()
+
+if(APPLE)
+    juce_add_bundle_resources_directory(K55 Resources/bundle/Instrumente)
+endif()
+
 juce_add_binary_data(K55Assets SOURCES
+    Resources/fonts/Manrope-Medium.ttf
+    Resources/fonts/Manrope-Bold.ttf
     Resources/fonts/Syncopate-Bold.ttf
     Resources/fonts/Syncopate-Regular.ttf
     Resources/fonts/Monoton-Regular.ttf
     Resources/frank_portrait.png
-    Resources/piano/piano_A0.ogg
-    Resources/piano/piano_A1.ogg
-    Resources/piano/piano_A2.ogg
-    Resources/piano/piano_A3.ogg
-    Resources/piano/piano_A4.ogg
-    Resources/piano/piano_A5.ogg
-    Resources/piano/piano_A6.ogg
-    Resources/piano/piano_A7.ogg
-    Resources/piano/piano_C1.ogg
-    Resources/piano/piano_C2.ogg
-    Resources/piano/piano_C3.ogg
-    Resources/piano/piano_C4.ogg
-    Resources/piano/piano_C5.ogg
-    Resources/piano/piano_C6.ogg
-    Resources/piano/piano_C7.ogg
-    Resources/piano/piano_C8.ogg
-    Resources/piano/piano_Ds1.ogg
-    Resources/piano/piano_Ds2.ogg
-    Resources/piano/piano_Ds3.ogg
-    Resources/piano/piano_Ds4.ogg
-    Resources/piano/piano_Ds5.ogg
-    Resources/piano/piano_Ds6.ogg
-    Resources/piano/piano_Ds7.ogg
-    Resources/piano/piano_Fs1.ogg
-    Resources/piano/piano_Fs2.ogg
-    Resources/piano/piano_Fs3.ogg
-    Resources/piano/piano_Fs4.ogg
-    Resources/piano/piano_Fs5.ogg
-    Resources/piano/piano_Fs6.ogg
-    Resources/piano/piano_Fs7.ogg)
+    ${K55_BANK})
 
 target_sources(K55 PRIVATE
     Source/PluginProcessor.cpp
@@ -127,6 +110,6 @@ if(K55_BUILD_TESTS)
     add_executable(K55Test Tests/RenderTest.cpp)
     target_include_directories(K55Test PRIVATE Source)
     target_compile_definitions(K55Test PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
-        JUCE_STANDALONE_APPLICATION=1 JUCE_MODAL_LOOPS_PERMITTED=1 JucePlugin_Name="K-54 S")
+        JUCE_STANDALONE_APPLICATION=1 JUCE_MODAL_LOOPS_PERMITTED=1 JucePlugin_Name="K-54 Synth")
     target_link_libraries(K55Test PRIVATE K55 K55Assets juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats juce::juce_cryptography)
 endif()

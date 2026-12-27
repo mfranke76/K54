@@ -1,4 +1,4 @@
-// K-54 S · ANSICHT: Farbschemata, eigene Farben, farbige Oberflaeche, gespeicherte Ansichten (gelten fuer alle Projekte)
+// K-54 Synth · ANSICHT: Farbschemata, eigene Farben, farbige Oberflaeche, gespeicherte Ansichten (gelten fuer alle Projekte)
 #pragma once
 #include <juce_gui_extra/juce_gui_extra.h>
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -9,7 +9,7 @@ struct SynthStyle
     int theme = 0;                // 0 Keller54 … 4 Ozean, 5 eigene Farben
     bool colorful = true;         // farbige Oberflaeche
     int accentMode = 0;           // 0 bunt je Sektion, 1 eigene Akzentfarbe
-    juce::uint32 customMain = 0xffD4AF6A, customSecond = 0xff6FC3DF, customAccent = 0xffffb03a;
+    juce::uint32 customMain = 0xffE2B866, customSecond = 0xff6FB7F0, customAccent = 0xffffb03a;
 
     static constexpr int numThemes = 6, customTheme = 5;
 
@@ -23,8 +23,8 @@ struct SynthStyle
     /** setzt die Farben global (K54Colours / K54View) */
     void apply() const
     {
-        static const juce::uint32 mains[]   { 0xffD4AF6A, 0xffFF4FD8, 0xff5FD36B, 0xffF2F2F2, 0xff2FE0C2 };
-        static const juce::uint32 seconds[] { 0xff6FC3DF, 0xff3EF0FF, 0xffFF9A3C, 0xffFF5A5A, 0xffFF7F6E };
+        static const juce::uint32 mains[]   { 0xffE2B866, 0xffFF4FD8, 0xff5FD36B, 0xffF2F2F2, 0xff2FE0C2 };
+        static const juce::uint32 seconds[] { 0xff6FB7F0, 0xff3EF0FF, 0xffFF9A3C, 0xffFF5A5A, 0xffFF7F6E };
         const auto main   = theme == customTheme ? juce::Colour (customMain)   : juce::Colour (mains[juce::jlimit (0, 4, theme)]);
         const auto second = theme == customTheme ? juce::Colour (customSecond) : juce::Colour (seconds[juce::jlimit (0, 4, theme)]);
         K54Colours::gold = main;
@@ -252,9 +252,9 @@ public:
             }
         };
         addAndMakeVisible (cbPreset);
-        btnSave.setButtonText (juce::String::fromUTF8 ("SPEICHERN …"));
+        btnSave.setButtonText (juce::String::fromUTF8 ("Speichern …"));
         btnSave.onClick = [this] { askName(); };
-        btnDelete.setButtonText (juce::String::fromUTF8 ("LÖSCHEN"));
+        btnDelete.setButtonText (juce::String::fromUTF8 ("Löschen"));
         btnDelete.onClick = [this]
         {
             const int idx = cbPreset.getSelectedId() - 1;
@@ -265,9 +265,9 @@ public:
                 if (onPresetsChanged) onPresetsChanged();
             }
         };
-        btnDefaults.setButtonText ("STANDARD");
+        btnDefaults.setButtonText ("Standard");
         btnDefaults.onClick = [this] { setStyle (SynthStyle {}); changed(); };
-        btnClose.setButtonText ("FERTIG");
+        btnClose.setButtonText ("Fertig");
         btnClose.setToggleState (true, juce::dontSendNotification);
         btnClose.onClick = [this] { setVisible (false); };
         for (auto* b : { &btnSave, &btnDelete, &btnDefaults, &btnClose }) addAndMakeVisible (b);
@@ -351,7 +351,7 @@ public:
         g.setColour (gold);
         g.drawRoundedRectangle (box, 10.0f, 1.5f);
         g.setFont (K54Fonts::make (K54Fonts::syncopateBold(), 15.0f, 0.2f));
-        g.drawText ("ANSICHT", box.reduced (28.0f, 16.0f).withHeight (26.0f), juce::Justification::centredLeft);
+        g.drawText ("Ansicht", box.reduced (28.0f, 16.0f).withHeight (26.0f), juce::Justification::centredLeft);
         g.setColour (creamDim);
         g.setFont (juce::FontOptions (11.5f));
         g.drawText (juce::String::fromUTF8 ("wirkt sofort · gilt für alle Projekte"), box.reduced (28.0f, 16.0f).withHeight (26.0f),
@@ -370,7 +370,7 @@ public:
         label ("Sektions-Farben", y0 + 102.0f);
         g.setColour (gold);
         g.setFont (K54Fonts::make (K54Fonts::syncopateBold(), 9.0f, 0.25f));
-        g.drawText ("GESPEICHERTE ANSICHTEN", juce::Rectangle<float> (x, y0 + 140.0f, 300.0f, 18.0f), juce::Justification::centredLeft);
+        g.drawText ("Gespeicherte Ansichten", juce::Rectangle<float> (x, y0 + 140.0f, 300.0f, 18.0f), juce::Justification::centredLeft);
         label ("Ansicht", y0 + 166.0f);
     }
 

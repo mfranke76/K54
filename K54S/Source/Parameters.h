@@ -1,8 +1,9 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
+#include "RealEngine.h"
 
 // ============================================================================
-//  K-54 S Parameter
+//  K-54 Synth Parameter
 //  Reihenfolge der ersten Seiten = Reihenfolge auf den 8 Reglern des A61
 // ============================================================================
 namespace ParamID
@@ -141,6 +142,22 @@ namespace ParamID
     inline constexpr const char* talkShift  = "talkShift";
     inline constexpr const char* talkRate   = "talkRate";
 
+    // Ab 2.0: Filter-Charakter, Huellkurven-Art, Stimmen-Streuung, Ebene INSTRUMENTE
+    inline constexpr const char* fltModel   = "fltModel";
+    inline constexpr const char* envModel   = "envModel";
+    inline constexpr const char* voiceVar   = "voiceVar";
+    inline constexpr const char* realOn     = "realOn";
+    inline constexpr const char* realInst   = "realInst";
+    inline constexpr const char* realLevel  = "realLevel";
+    inline constexpr const char* realOct    = "realOct";
+    inline constexpr const char* realBright = "realBright";
+    inline constexpr const char* realDyn    = "realDyn";
+    inline constexpr const char* realAttack = "realAttack";
+    inline constexpr const char* realRelease= "realRelease";
+    inline constexpr const char* realReso   = "realReso";
+    inline constexpr const char* realMech   = "realMech";
+    inline constexpr const char* realWidth  = "realWidth";
+
     inline juce::String modSrc (int slot) { return "mod" + juce::String (slot + 1) + "Src"; }
     inline juce::String modDst (int slot) { return "mod" + juce::String (slot + 1) + "Dst"; }
     inline juce::String modAmt (int slot) { return "mod" + juce::String (slot + 1) + "Amt"; }
@@ -167,7 +184,7 @@ namespace ParamChoices
     inline const juce::StringArray keys      { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
     inline const juce::StringArray harmScales{ "Dur", "Moll", "Dorisch", "Mixolydisch", "Harm. Moll", "Pentatonik",
                                                "Akkord Dur (fest)", "Akkord Moll (fest)" };
-    inline const juce::StringArray voicings  { "Eng (darueber)", "Offen", "Darunter" };
+    inline const juce::StringArray voicings  { u8 ("Eng (dar\xc3\xbc" "ber)"), "Offen", "Darunter" };
     inline const juce::StringArray octaves { "32'", "16'", "8'", "4'", "2'" };
     inline const juce::StringArray lfoWaves{ "Tri", "Saw", "Square", "S&H" };
     inline const juce::StringArray modes   { "Mono", "Legato", "Poly" };
@@ -176,6 +193,9 @@ namespace ParamChoices
     inline const juce::StringArray unison      { "1", "2", "3", "4", "5", "7" };
     inline constexpr int unisonValues[]         { 1, 2, 3, 4, 5, 7 };
     inline const juce::StringArray filterTypes { "LP 24", "LP 12", "Band Pass", "High Pass" };
+    inline const juce::StringArray filterModels{ "Klassik", "Fett", "Samt", "Acid", "Biss" };
+    inline const juce::StringArray envModels   { "Digital", "Analog" };
+    inline constexpr int maxInstruments = 32;
     inline const juce::StringArray delayTimes  { "1/32", "1/16T", "1/16", "1/16.", "1/8T", "1/8", "1/8.", "1/4T", "1/4", "1/4.", "1/2", "1 Bar" };
     inline constexpr float delayBeats[]         { 0.125f, 1.0f / 6.0f, 0.25f, 0.375f, 1.0f / 3.0f, 0.5f, 0.75f, 2.0f / 3.0f, 1.0f, 1.5f, 2.0f, 4.0f };
     inline const juce::StringArray modSources  { "Off", "LFO 1", "LFO 2", "Filter Env", "Amp Env", "Mod Env", "Velocity", "Mod Wheel",
@@ -428,6 +448,23 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
         NormalisableRange<float> r (0.05f, 8.0f); r.setSkewForCentre (1.0f);
         p.push_back (std::make_unique<P> (ParameterID { ParamID::talkRate, v }, "Talkbox Rate", r, 1.0f, hzS));
     }
+
+    // 2.0 - wieder hinten angehaengt; die Standardwerte klingen wie vorher, damit alte Projekte gleich bleiben
+    p.push_back (std::make_unique<C> (ParameterID { ParamID::fltModel, v },   "Filter Model", ParamChoices::filterModels, 0));
+    p.push_back (std::make_unique<C> (ParameterID { ParamID::envModel, v },   "Envelope Model", ParamChoices::envModels, 0));
+    p.push_back (std::make_unique<P> (ParameterID { ParamID::voiceVar, v },   "Voice Variation", unit(), 0.0f, pct));
+    p.push_back (std::make_unique<B> (ParameterID { ParamID::realOn, v },     "Instrument On", false));
+    p.push_back (std::make_unique<AudioParameterInt> (ParameterID { ParamID::realInst, v }, "Instrument", 0, ParamChoices::maxInstruments - 1, 0,
+                 AudioParameterIntAttributes().withStringFromValueFunction ([] (int x, int) { return RealInst::nameOf (x); })));
+    p.push_back (std::make_unique<P> (ParameterID { ParamID::realLevel, v },  "Instrument Volume", NormalisableRange<float> (-36.0f, 6.0f), -3.0f, dbA));
+    p.push_back (std::make_unique<C> (ParameterID { ParamID::realOct, v },    "Instrument Octave", ParamChoices::keysOctaves, 2));
+    p.push_back (std::make_unique<P> (ParameterID { ParamID::realBright, v }, "Instrument Brightness", NormalisableRange<float> (-1.0f, 1.0f), 0.0f, bip));
+    p.push_back (std::make_unique<P> (ParameterID { ParamID::realDyn, v },    "Instrument Dynamics", unit(), 0.6f, pct));
+    p.push_back (std::make_unique<P> (ParameterID { ParamID::realAttack, v }, "Instrument Attack", unit(), 0.0f, pct));
+    p.push_back (std::make_unique<P> (ParameterID { ParamID::realRelease, v },"Instrument Release", unit(), 0.5f, pct));
+    p.push_back (std::make_unique<P> (ParameterID { ParamID::realReso, v },   "Piano Resonance", unit(), 0.45f, pct));
+    p.push_back (std::make_unique<P> (ParameterID { ParamID::realMech, v },   "Piano Mechanics", unit(), 0.4f, pct));
+    p.push_back (std::make_unique<P> (ParameterID { ParamID::realWidth, v },  "Instrument Width", unit(), 0.6f, pct));
 
     return { p.begin(), p.end() };
 }

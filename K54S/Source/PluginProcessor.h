@@ -21,7 +21,7 @@ public:
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
-    const juce::String getName() const override { return "K-54 S"; }
+    const juce::String getName() const override { return "K-54 Synth"; }
     bool acceptsMidi() const override  { return true; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
@@ -47,6 +47,9 @@ public:
 
     // ---- Samples & Wavetables (nur Message-Thread)
     bool loadSampleFile (const juce::File& f, juce::String& error);
+    /** wie loadSampleFile, stellt danach alles so ein, dass der Sound sofort spielbar ist */
+    bool importSample (const juce::File& f, juce::String& error);
+    void makeSamplePlayable();
     bool loadWavetableFile (const juce::File& f, juce::String& error);
     void sampleToWavetable();
     void clearSample();
@@ -88,12 +91,22 @@ public:
     // Pegel fuer die Anzeigen (vom Audio-Thread geschrieben)
     std::atomic<float> outPeak[2] { 0.0f, 0.0f }, inPeak[2] { 0.0f, 0.0f };
     std::atomic<int> voicesActive { 0 };
+    // Ringpuffer fuer das Pegelband
+    static constexpr int scopeSize = 2048;
+    std::array<std::atomic<float>, (size_t) scopeSize> scope {};
+    std::atomic<int> scopePos { 0 };
 
     // Wheels: Anzeige (vom Audio-Thread) und Bildschirm-Wheels (von der Oberflaeche)
     std::atomic<float> bendOut { 0.0f }, modOut { 0.0f };
     void setScreenBend (float v)  { uiBend = v;  uiBendDirty = true; }
     void setScreenWheel (float v) { uiMod = v;   uiModDirty = true; }
-    bool isPianoLoading() const   { return pianoWanted && ! piano->isReady(); }
+    bool isPianoLoading() const   { return loadingNow.load(); }        // Aufnahmen werden gerade entpackt
+    void ensureInstruments();
+    /** Grundton des Samples erkennen (Hz -> MIDI), -1 = kein klarer Ton */
+    static double detectNote (const juce::AudioBuffer<float>& audio, double sampleRate);
+    std::atomic<float> lastDetected { -1.0f };
+    /** Lautheits-Angleich der Werks-Klaenge (dB, siehe PresetTrim.h); gehoert zum Klang und wird mitgespeichert */
+    std::atomic<float> presetTrim { 0.0f };
     float uiScale = 1.0f;
     Harmonizer harmonizer;          // Fenstergroesse (wird im Projekt gespeichert)
 
@@ -115,12 +128,17 @@ private:
 
     SynthEngine engine;
     SynthParams sp;
+    juce::SharedResourcePointer<RealBank> realBank;     // vor RealEngine anlegen
+    RealEngine real { realBank.get() };
+    RealParams rp;
+    void readRealParams();
     KeysEngine keys;
     KeysParams kp;
     TalkBox talk;
     void readKeysParams();
-    juce::Reverb reverb;
-    juce::Reverb::Parameters revParams;
+    StudioReverb reverb;
+    float trimNow = 1.0f;
+    float revSizeNow = -1.0f, revDampNow = -1.0f;
     juce::AudioBuffer<float> synthBuf, revBuf, inputBuf, recBuf;
     float revHp[2] { 0.0f, 0.0f };
     double currentSr = 44100.0;
@@ -128,8 +146,6 @@ private:
     juce::String presetName;
 
     juce::SharedResourcePointer<FactoryTables> factory;
-    juce::SharedResourcePointer<PianoSet> piano;
-    bool pianoWanted = false;
     std::atomic<float> uiBend { 0.0f }, uiMod { 0.0f };
     std::atomic<bool> uiBendDirty { false }, uiModDirty { false };
     ReleasePool pool;
@@ -137,6 +153,7 @@ private:
     std::shared_ptr<Wavetable>  userWT;
     juce::File userWTFile;
     bool userWTFromSample = false;
+    std::atomic<bool> loadingNow { false };
     juce::SpinLock sourceLock;
     std::shared_ptr<SampleData> pendingSample;          // geschuetzt durch sourceLock
     std::shared_ptr<Wavetable>  pendingWT;

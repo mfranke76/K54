@@ -37,7 +37,7 @@ namespace K54Learn
         const bool learningThis = learn.getLearningParam() == idx;
 
         juce::PopupMenu m;
-        m.addSectionHeader (param->getName (40).toUpperCase());
+        m.addSectionHeader (param->getName (40));
         if (learningThis)
             m.addItem (u8 ("Lernen abbrechen (Regler am Ger\xc3\xa4t bewegen \xe2\x80\xa6)"), [&learn] { learn.cancelLearning(); });
         else

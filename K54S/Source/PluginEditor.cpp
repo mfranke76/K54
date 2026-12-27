@@ -3,9 +3,8 @@
 namespace
 {
     constexpr int W = K55Main::W, H = K55Main::H;
-    constexpr int tabH = 30;
-    constexpr int headerH = 78, keyboardH = 70, footerH = 28;
-    constexpr int cellW = 58, cellH = 84, oscRowH = 92;
+    constexpr int headerH = 66, tabH = 30, bodyTop = 108, bodyH = 472, pegelH = 28, keyboardH = 74, footerH = 24;
+    constexpr int cellH = 86, oscRowH = 112;
 
     const char* waveIds[]  { ParamID::osc1Wave,  ParamID::osc2Wave,  ParamID::osc3Wave };
     const char* tableIds[] { ParamID::osc1Table, ParamID::osc2Table, ParamID::osc3Table };
@@ -25,15 +24,24 @@ K55Main::K55Main (K55Processor& p)
       keyboard (p.keyboardState, juce::MidiKeyboardComponent::horizontalKeyboard),
       pitchWheel (true,  [&p] (float v) { p.setScreenBend (v); }),
       modWheel   (false, [&p] (float v) { p.setScreenWheel (v); }),
-      modPanel (p), harmPanel (p), samplePanel (p), fxPanel (p), keysPanel (p)
+      modPanel (p), harmPanel (p), samplePanel (p), fxPanel (p), keysPanel (p), realPanel (p), startPanel (p),
+      thumb1 (p, ParamID::osc1Wave, ParamID::osc1Table, ParamID::osc1Pos),
+      thumb2 (p, ParamID::osc2Wave, ParamID::osc2Table, ParamID::osc2Pos),
+      thumb3 (p, ParamID::osc3Wave, ParamID::osc3Table, ParamID::osc3Pos),
+      filterView (p),
+      fltEnvView (p, ParamID::fltAttack, ParamID::fltDecay, ParamID::fltSustain, ParamID::fltRelease),
+      ampEnvView (p, ParamID::ampAttack, ParamID::ampDecay, ParamID::ampSustain, ParamID::ampRelease),
+      pegel (p)
 {
     setLookAndFeel (&lnf);
     setOpaque (true);
 
     // Reiter
-    int idx = 0;
-    for (auto* t : { &synthTab, &modTab, &sampleTab, &fxTab, &harmTab, &keysTab })
+    int idx = 0;                                       // Seiten-Nummern: 0-5 wie in 1.x, 6 Start, 7 Instrumente
+    for (auto* t : { &synthTab, &modTab, &sampleTab, &fxTab, &harmTab, &keysTab, &startTab, &realTab })
     {
+        t->getProperties().set ("tab", true);
+        t->getProperties().set ("fontSize", 12.9f);
         t->setClickingTogglesState (true);
         t->setRadioGroupId (55);
         addAndMakeVisible (t);
@@ -46,16 +54,25 @@ K55Main::K55Main (K55Processor& p)
     fxTab.setTooltip ("Unison, Sub, Saettigung, ECO-Modus, Chorus, Delay, Hall");
     addChildComponent (modPanel);
     addChildComponent (harmPanel);
-    harmTab.setTooltip ("Harmonizer: Tonart, Skala und welche Stimmen dazukommen");
+    harmTab.setTooltip (ParamChoices::u8 ("Automatische Akkorde: Tonart, Skala und welche Stimmen dazukommen"));
     addAndMakeVisible (harmButton);
     harmButton.setClickingTogglesState (true);
-    harmButton.setTooltip ("Automatische Harmonien an/aus (Einstellungen im Reiter HARMONY)");
+    harmButton.setTooltip ("Automatische Akkorde an/aus (Einstellungen im Reiter Harmonie)");
     harmAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, ParamID::harmOn, harmButton);
     harmButton.setParamID (ParamID::harmOn);
     portrait = juce::ImageCache::getFromMemory (BinaryData::frank_portrait_png, BinaryData::frank_portrait_pngSize);
     addChildComponent (samplePanel);
     addChildComponent (fxPanel);
     addChildComponent (keysPanel);
+    addChildComponent (realPanel);
+    addChildComponent (startPanel);
+    startPanel.onOpenPage = [this] (int pg) { setPage (pg); };
+    startPanel.onLoadFile = [this] { setPage (2); samplePanel.startLoad(); };
+    startPanel.onRecord   = [this] { setPage (2); samplePanel.setRightPage (1); if (proc.hasAudioInput()) proc.startRecording(); };
+    for (auto* v : synthViews()) addAndMakeVisible (*v);
+    addAndMakeVisible (pegel);
+    startTab.setTooltip (ParamChoices::u8 ("Klang aussuchen, Ebenen mischen, die wichtigsten Regler"));
+    realTab.setTooltip (ParamChoices::u8 ("Echter Flügel, Streicher, Bläser und mehr"));
     keysTab.setTooltip ("KEYS-Ebene: Funk Clav, Tine Piano, Tonewheel + Leslie, Kirchenorgeln der Welt, FM, Blues Harp - und Talkbox");
     // UPDATE-Knopf (rechts in der Reiterzeile) + Update-Fenster
     addAndMakeVisible (updateButton);
@@ -77,43 +94,61 @@ K55Main::K55Main (K55Processor& p)
     sizeBox.onChange = [this] { if (onScaleChosen && sizeBox.getSelectedId() > 0) onScaleChosen ((float) sizeBox.getSelectedId() / 100.0f); };
 
     // Oszillatoren
+    using ParamChoices::u8;
+    sec = "Oszillatoren";
     for (int i = 0; i < 3; ++i)
     {
-        makeChoice (waveIds[i], "Wave");
-        makeChoice (tableIds[i], "Table");
-        makeKnob (posIds[i], "WT Pos");
-        makeChoice (octIds[i], "Range");
-        makeKnob (tuneIds[i], "Tune", true);
-        makeKnob (levelIds[i], "Level");
+        makeChoice (waveIds[i], {});
+        makeChoice (tableIds[i], {});
+        makeKnob (posIds[i], "Position");
+        makeChoice (octIds[i], "Lage");
+        makeKnob (tuneIds[i], "Stimmung", true);
+        makeKnob (levelIds[i], "Pegel");
     }
-    makeKnob (ParamID::noiseLevel, "Noise");
-    makeKnob (ParamID::pulseWidth, "Pulse W");
+    makeKnob (ParamID::pulseWidth, "Pulsbreite");
     makeKnob (ParamID::drift, "Drift");
+    makeKnob (ParamID::subLevel, "Sub");
+    makeKnob (ParamID::noiseLevel, "Rauschen");
+    makeChoice (ParamID::uniVoices, "Unison");
+    makeKnob (ParamID::uniDetune, "Schwebung");
+    makeKnob (ParamID::uniSpread, "Breite");
 
     // Filter
+    sec = "Filter";
+    makeChoice (ParamID::fltModel, "Charakter");
+    choice (ParamID::fltModel).box.setTooltip (u8 ("Klassik: wie in Version 1. Fett: warm, der Bass bleibt stehen. Samt: weich und rund. Acid: schmatzt. Biss: rau und kreischend."));
+    makeChoice (ParamID::fltType, "Typ");
     makeKnob (ParamID::cutoff, "Cutoff");
-    makeKnob (ParamID::resonance, "Emphasis");
-    makeKnob (ParamID::envAmount, "Contour");
+    makeKnob (ParamID::resonance, "Resonanz");
+    makeKnob (ParamID::envAmount, u8 ("Hüllkurve"));
     makeKnob (ParamID::drive, "Drive");
-    makeKnob (ParamID::keyTrack, "Key Trk");
-    makeKnob (ParamID::velFilter, "Velocity");
+    makeKnob (ParamID::keyTrack, "Tasten");
+    makeKnob (ParamID::velFilter, "Anschlag");
 
     // Huellkurven
+    sec = "Kurve";
+    makeChoice (ParamID::envModel, {});
+    choice (ParamID::envModel).box.setTooltip (u8 ("Analog: knackiger Verlauf wie bei alten Synthesizern. Digital: gerade Linien wie in Version 1."));
     makeKnob (ParamID::fltAttack, "Attack");  makeKnob (ParamID::fltDecay, "Decay");
     makeKnob (ParamID::fltSustain, "Sustain"); makeKnob (ParamID::fltRelease, "Release");
     makeKnob (ParamID::ampAttack, "Attack");  makeKnob (ParamID::ampDecay, "Decay");
     makeKnob (ParamID::ampSustain, "Sustain"); makeKnob (ParamID::ampRelease, "Release");
-    makeKnob (ParamID::velAmp, "Velocity");
-    makeKnob (ParamID::bendRange, "Bend");
-    makeKnob (ParamID::master, "Volume");
+    makeKnob (ParamID::velAmp, "Anschlag");
+    makeKnob (ParamID::voiceVar, "Streuung");
+    knob (ParamID::voiceVar).slider.setTooltip (u8 ("Jede Stimme klingt ein wenig anders und verteilt sich im Stereobild, wie bei einem analogen Poly-Synth"));
+    makeKnob (ParamID::heat, "Hitze");
+    makeKnob (ParamID::master, u8 ("Lautstärke"));
 
     // Modulation / Spielweise
-    makeKnob (ParamID::lfoRate, "Rate");
-    makeChoice (ParamID::lfoWave, "Wave");
-    makeKnob (ParamID::lfoPitch, "> Pitch");
-    makeKnob (ParamID::lfoFilter, "> Filter");
-    makeKnob (ParamID::glide, "Glide");
-    makeChoice (ParamID::voiceMode, "Mode");
+    sec = "LFO";
+    makeKnob (ParamID::lfoRate, "Tempo");
+    makeChoice (ParamID::lfoWave, "Form");
+    makeKnob (ParamID::lfoPitch, u8 ("Tonhöhe"));
+    makeKnob (ParamID::lfoFilter, "Filter");
+    sec = "Spielweise";
+    makeKnob (ParamID::glide, "Gleiten");
+    makeChoice (ParamID::voiceMode, "Stimmen");
+    makeKnob (ParamID::bendRange, "Pitch-Rad");
 
     // Presets
     for (auto* b : { &prevButton, &nextButton, &saveButton })
@@ -164,12 +199,9 @@ K55Main::K55Main (K55Processor& p)
     viewButton.setTooltip (juce::String::fromUTF8 ("Farbschema, eigene Farben, farbige oder schlichte Oberfläche, Ansichten speichern"));
     viewButton.onClick = [this] { showViewPanel (true); };
     addAndMakeVisible (viewButton);
-    colorButton.setTooltip (juce::String::fromUTF8 ("Farbige oder schlichte Oberfläche"));
-    colorButton.onClick = [this] { auto s = viewStyle; s.colorful = ! s.colorful; applyView (s, true); };
-    addAndMakeVisible (colorButton);
 
     setSize (W, H);
-    setPage (0);
+    setPage (6);
     applyView (viewStyle, false);
     startTimerHz (25);
 }
@@ -187,7 +219,6 @@ void K55Main::applyView (const SynthStyle& s, bool save)
     keyboard.setColour (juce::MidiKeyboardComponent::keyDownOverlayColourId, K54Colours::gold);
     keyboard.setColour (juce::MidiKeyboardComponent::mouseOverKeyOverlayColourId, K54Colours::gold.withAlpha (0.3f));
     keyboard.setColour (juce::MidiKeyboardComponent::upDownButtonArrowColourId, K54Colours::gold);
-    colorButton.setToggleState (s.colorful, juce::dontSendNotification);
     if (viewPanel != nullptr && viewPanel->isVisible()) viewPanel->setStyle (s);
     sendLookAndFeelChange();
     repaint();
@@ -209,14 +240,15 @@ K55Main::Knob& K55Main::makeKnob (const char* id, const juce::String& caption, b
     s.setRotaryParameters (juce::MathConstants<float>::pi * 1.22f, juce::MathConstants<float>::pi * 2.78f, true);
     s.setMouseDragSensitivity (220);
     s.getProperties().set ("bipolar", bipolar);
+    s.getProperties().set ("sec", sec);
     addAndMakeVisible (s);
     k->attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (proc.apvts, id, s);
     s.setParamID (id);
     if (auto* param = proc.apvts.getParameter (id))
         s.setDoubleClickReturnValue (true, param->convertFrom0to1 (param->getDefaultValue()));
-    k->label.setText (caption.toUpperCase(), juce::dontSendNotification);
+    k->label.setText (caption, juce::dontSendNotification);
     k->label.setJustificationType (juce::Justification::centred);
-    k->label.setFont (K54Fonts::make (K54Fonts::syncopate(), 9.0f, 0.08f));
+    k->label.setFont (K54Fonts::text (12.5f));
     addAndMakeVisible (k->label);
     auto& ref = *k;
     knobs[id] = std::move (k);
@@ -228,14 +260,14 @@ K55Main::Choice& K55Main::makeChoice (const char* id, const juce::String& captio
     auto c = std::make_unique<Choice>();
     if (auto* param = dynamic_cast<juce::AudioParameterChoice*> (proc.apvts.getParameter (id)))
         for (int i = 0; i < param->choices.size(); ++i)
-            c->box.addItem (param->choices[i].toUpperCase(), i + 1);
+            c->box.addItem (param->choices[i], i + 1);
     c->box.setJustificationType (juce::Justification::centredLeft);
     addAndMakeVisible (c->box);
     c->attachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (proc.apvts, id, c->box);
     c->box.setParamID (id);
-    c->label.setText (caption.toUpperCase(), juce::dontSendNotification);
+    c->label.setText (caption, juce::dontSendNotification);
     c->label.setJustificationType (juce::Justification::centred);
-    c->label.setFont (K54Fonts::make (K54Fonts::syncopate(), 9.0f, 0.08f));
+    c->label.setFont (K54Fonts::text (12.5f));
     addAndMakeVisible (c->label);
     auto& ref = *c;
     choices[id] = std::move (c);
@@ -245,146 +277,156 @@ K55Main::Choice& K55Main::makeChoice (const char* id, const juce::String& captio
 void K55Main::placeKnob (const char* id, juce::Rectangle<int> cell)
 {
     auto& k = knob (id);
-    k.label.setBounds (cell.removeFromTop (14));
+    k.label.setBounds (cell.removeFromTop (16));
     k.slider.setBounds (cell);
 }
 
 void K55Main::placeChoice (const char* id, juce::Rectangle<int> cell)
 {
     auto& c = choice (id);
-    c.label.setBounds (cell.removeFromTop (14));
-    c.box.setBounds (cell.withSizeKeepingCentre (cell.getWidth(), 26).translated (0, -8));
+    c.label.setBounds (cell.removeFromTop (16));
+    c.box.setBounds (cell.removeFromTop (40).withSizeKeepingCentre (cell.getWidth(), 28));
 }
 
 // --------------------------------------------------------------- Layout
+std::vector<ParamView*> K55Main::synthViews() { return { &thumb1, &thumb2, &thumb3, &filterView, &fltEnvView, &ampEnvView }; }
+
 void K55Main::resized()
 {
     {
-        auto r = juce::Rectangle<int> (W - 20 - 350, 25, 350, 28);
-        saveButton.setBounds (r.removeFromRight (64));
-        r.removeFromRight (8);
-        nextButton.setBounds (r.removeFromRight (28));
-        r.removeFromRight (4);
-        prevButton.setBounds (r.removeFromLeft (28));
-        r.removeFromLeft (4);
+        auto r = juce::Rectangle<int> (398, 18, 428, 32);
+        prevButton.setBounds (r.removeFromLeft (32));  r.removeFromLeft (6);
+        saveButton.setBounds (r.removeFromRight (92)); r.removeFromRight (6);
+        nextButton.setBounds (r.removeFromRight (32)); r.removeFromRight (6);
         presetBox.setBounds (r);
     }
-    outMeter.setBounds (244, 22, 176, 36);
-    outGain.setBounds (428, 8, 60, 64);
+    outMeter.setBounds (858, 17, 148, 38);
+    outGain.setBounds (1018, 4, 56, 60);
 
     {
         int x = 14;
-        for (auto* t : { &synthTab, &modTab, &sampleTab, &fxTab, &harmTab, &keysTab })
-        {
-            t->setBounds (x, headerH + 10, 92, 24);
-            x += 97;
-        }
-        harmButton.setBounds (x + 8, headerH + 10, 130, 24);
+        const std::pair<juce::TextButton*, int> tabs[] { { &startTab, 62 }, { &synthTab, 66 }, { &realTab, 106 }, { &keysTab, 58 }, { &sampleTab, 122 }, { &modTab, 102 }, { &fxTab, 78 }, { &harmTab, 90 } };
+        for (auto& [t, w] : tabs) { t->setBounds (x, headerH + 5, w, tabH); x += w + 2; }
+        x = W - 14;
+        auto right = [&] (juce::Component& c, int w) { c.setBounds (x - w, headerH + 6, w, 26); x -= w + 6; };
+        right (sizeBox, 80); right (updateButton, 104); right (viewButton, 74); right (harmButton, 106);
     }
-    sizeBox.setBounds (W - 14 - 90, headerH + 10, 90, 24);
-    updateButton.setBounds (W - 14 - 90 - 8 - 130, headerH + 10, 130, 24);
-    viewButton.setBounds (harmButton.getRight() + 8, headerH + 10, 84, 24);
-    colorButton.setBounds (viewButton.getRight() + 6, headerH + 10, 72, 24);
-    statusArea = { 330, H - footerH, 280, footerH };   // VOICES jetzt in der Fusszeile
+    statusArea = { 330, H - footerH, 240, footerH };
     updatePanel.setBounds (getLocalBounds());
     if (viewPanel != nullptr) viewPanel->setBounds (getLocalBounds());
 
-    const int top = headerH + 12 + tabH, bodyH = H - headerH - tabH - keyboardH - footerH - 24;
-    modPanel.setBounds (14, top, W - 28, bodyH);
-    harmPanel.setBounds (14, top, W - 28, bodyH);
-    samplePanel.setBounds (14, top, W - 28, bodyH);
-    fxPanel.setBounds (14, top, W - 28, bodyH);
-    keysPanel.setBounds (14, top, W - 28, bodyH);
-    secOsc    = { 14,  top, 480, bodyH };
-    secFilter = { 506, top, 206, bodyH };
-    secEnv    = { 724, top, 258, bodyH };
-    secMod    = { 994, top, 152, bodyH };
+    const int top = bodyTop;
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &modPanel, &harmPanel, &samplePanel, &fxPanel, &keysPanel, &realPanel, &startPanel })
+        c->setBounds (14, top, W - 28, bodyH);
+    secOsc    = { 14,  top, 474, bodyH };
+    secFilter = { 500, top, 232, bodyH };
+    secEnv    = { 744, top, 236, bodyH };
+    secMod    = { 992, top, 154, bodyH };
 
-    // OSZILLATOREN: Nummer | Wave | Table | Pos | Range | Tune | Level
+    // OSZILLATOREN: Bild | Welle + Tabelle | Position | Lage | Stimmung | Pegel
     {
-        auto area = secOsc.reduced (10).withTrimmedTop (24);
+        auto area = secOsc.reduced (12, 0).withTrimmedTop (36);
+        ParamView* th[] { &thumb1, &thumb2, &thumb3 };
         for (int i = 0; i < 3; ++i)
         {
-            auto row = area.removeFromTop (oscRowH);
-            row.removeFromLeft (30);
-            placeChoice (waveIds[i],  row.removeFromLeft (92).reduced (3, 0).withTrimmedTop (14).withHeight (56));
-            placeChoice (tableIds[i], row.removeFromLeft (104).reduced (3, 0).withTrimmedTop (14).withHeight (56));
-            placeKnob (posIds[i], row.removeFromLeft (cellW).withHeight (cellH));
-            placeChoice (octIds[i],   row.removeFromLeft (60).reduced (3, 0).withTrimmedTop (14).withHeight (56));
-            placeKnob (tuneIds[i], row.removeFromLeft (cellW).withHeight (cellH));
-            placeKnob (levelIds[i], row.removeFromLeft (cellW).withHeight (cellH));
+            auto row = area.removeFromTop (oscRowH).withTrimmedBottom (10);
+            oscRows[i] = row.removeFromTop (16);
+            th[i]->setBounds (row.removeFromLeft (90).withTrimmedBottom (8));
+            row.removeFromLeft (8);
+            auto col = row.removeFromLeft (112);
+            choice (waveIds[i]).label.setBounds ({});
+            choice (tableIds[i]).label.setBounds ({});
+            choice (waveIds[i]).box.setBounds (col.removeFromTop (34).withTrimmedBottom (1).withTrimmedTop (1));
+            col.removeFromTop (6);
+            choice (tableIds[i]).box.setBounds (col.removeFromTop (34).withTrimmedBottom (1).withTrimmedTop (1));
+            row.removeFromLeft (6);
+            row = row.withTop (row.getY() - 6);
+            placeKnob (posIds[i], row.removeFromLeft (58));
+            placeChoice (octIds[i], row.removeFromLeft (58).reduced (2, 0));
+            placeKnob (tuneIds[i], row.removeFromLeft (60));
+            placeKnob (levelIds[i], row.removeFromLeft (58));
         }
-        area.removeFromTop (6);
-        auto row = area.removeFromTop (cellH);
-        row.removeFromLeft (30);
-        placeKnob (ParamID::pulseWidth, row.removeFromLeft (92).withSizeKeepingCentre (66, cellH));
-        placeKnob (ParamID::drift,      row.removeFromLeft (104).withSizeKeepingCentre (66, cellH));
-        row.removeFromLeft (cellW + 60 + cellW);
-        placeKnob (ParamID::noiseLevel, row.removeFromLeft (cellW));
+        auto row = area.removeFromTop (cellH + 8).withTrimmedTop (4);
+        const int w7 = row.getWidth() / 7;
+        placeKnob (ParamID::pulseWidth, row.removeFromLeft (w7));
+        placeKnob (ParamID::drift,      row.removeFromLeft (w7));
+        placeKnob (ParamID::subLevel,   row.removeFromLeft (w7));
+        placeKnob (ParamID::noiseLevel, row.removeFromLeft (w7));
+        placeChoice (ParamID::uniVoices, row.removeFromLeft (w7).reduced (4, 0));
+        placeKnob (ParamID::uniDetune,  row.removeFromLeft (w7 + 2));
+        placeKnob (ParamID::uniSpread,  row);
     }
 
     // FILTER
     {
-        auto area = secFilter.reduced (10).withTrimmedTop (24);
-        placeKnob (ParamID::cutoff, area.removeFromTop (146).withSizeKeepingCentre (126, 146));
+        auto area = secFilter.reduced (12, 0).withTrimmedTop (36);
+        auto row = area.removeFromTop (46);
+        placeChoice (ParamID::fltModel, row.removeFromLeft (row.getWidth() / 2).withTrimmedRight (4));
+        placeChoice (ParamID::fltType, row.withTrimmedLeft (4));
+        area.removeFromTop (10);
+        filterView.setBounds (area.removeFromTop (108));
         area.removeFromTop (8);
-        auto row = area.removeFromTop (cellH);
-        const int w3 = row.getWidth() / 3;
-        placeKnob (ParamID::resonance, row.removeFromLeft (w3));
-        placeKnob (ParamID::envAmount, row.removeFromLeft (w3));
-        placeKnob (ParamID::drive, row);
-        area.removeFromTop (8);
-        row = area.removeFromTop (cellH).withSizeKeepingCentre (w3 * 2, cellH);
-        placeKnob (ParamID::keyTrack, row.removeFromLeft (w3));
+        row = area.removeFromTop (124);
+        placeKnob (ParamID::cutoff, row.removeFromLeft (118));
+        placeKnob (ParamID::resonance, row.withSizeKeepingCentre (86, 104).translated (0, 10));
+        area.removeFromTop (12);
+        row = area.removeFromTop (cellH);
+        const int w4 = row.getWidth() / 4;
+        placeKnob (ParamID::envAmount, row.removeFromLeft (w4 + 6));
+        placeKnob (ParamID::drive, row.removeFromLeft (w4 - 4));
+        placeKnob (ParamID::keyTrack, row.removeFromLeft (w4 - 4));
         placeKnob (ParamID::velFilter, row);
     }
 
-    // HUELLKURVEN + AUSGANG
+    // HUELLKURVEN
     {
-        auto area = secEnv.reduced (10).withTrimmedTop (24);
-        subFEnv = area.removeFromTop (16);
-        auto row = area.removeFromTop (cellH);
-        const int w4 = row.getWidth() / 4;
-        placeKnob (ParamID::fltAttack,  row.removeFromLeft (w4));
-        placeKnob (ParamID::fltDecay,   row.removeFromLeft (w4));
-        placeKnob (ParamID::fltSustain, row.removeFromLeft (w4));
-        placeKnob (ParamID::fltRelease, row);
-        area.removeFromTop (10);
-        subAEnv = area.removeFromTop (16);
-        row = area.removeFromTop (cellH);
-        placeKnob (ParamID::ampAttack,  row.removeFromLeft (w4));
-        placeKnob (ParamID::ampDecay,   row.removeFromLeft (w4));
-        placeKnob (ParamID::ampSustain, row.removeFromLeft (w4));
-        placeKnob (ParamID::ampRelease, row);
-        area.removeFromTop (10);
-        subOut = area.removeFromTop (16);
-        row = area.removeFromTop (cellH);
+        auto area = secEnv.reduced (12, 0).withTrimmedTop (36);
+        choice (ParamID::envModel).label.setBounds ({});
+        choice (ParamID::envModel).box.setBounds (secEnv.getRight() - 12 - 92, secEnv.getY() + 8, 92, 24);
+        const int w4 = area.getWidth() / 4;
+        auto env = [&] (juce::Rectangle<int>& sub, EnvView& v, const char* a, const char* d, const char* st, const char* rl)
+        {
+            sub = area.removeFromTop (18);
+            v.setBounds (area.removeFromTop (58));
+            area.removeFromTop (4);
+            auto row = area.removeFromTop (cellH - 6);
+            placeKnob (a, row.removeFromLeft (w4)); placeKnob (d, row.removeFromLeft (w4)); placeKnob (st, row.removeFromLeft (w4)); placeKnob (rl, row);
+            area.removeFromTop (6);
+        };
+        env (subFEnv, fltEnvView, ParamID::fltAttack, ParamID::fltDecay, ParamID::fltSustain, ParamID::fltRelease);
+        env (subAEnv, ampEnvView, ParamID::ampAttack, ParamID::ampDecay, ParamID::ampSustain, ParamID::ampRelease);
+        subOut = area.removeFromTop (18);
+        auto row = area.removeFromTop (cellH - 2);
         placeKnob (ParamID::velAmp, row.removeFromLeft (w4));
-        placeKnob (ParamID::bendRange, row.removeFromLeft (w4));
-        placeKnob (ParamID::master, row.withSizeKeepingCentre (w4 + 20, cellH));
+        placeKnob (ParamID::voiceVar, row.removeFromLeft (w4));
+        placeKnob (ParamID::heat, row.removeFromLeft (w4 - 6));
+        placeKnob (ParamID::master, row);
     }
 
-    // MODULATION / SPIELWEISE
+    // BEWEGUNG / SPIELWEISE
     {
-        auto area = secMod.reduced (8).withTrimmedTop (24);
-        subLfo = area.removeFromTop (16);
-        auto row = area.removeFromTop (cellH);
-        const int half = row.getWidth() / 2;
+        auto area = secMod.reduced (10, 0).withTrimmedTop (36);
+        const int half = area.getWidth() / 2;
+        subLfo = area.removeFromTop (18);
+        auto row = area.removeFromTop (cellH + 6);
         placeKnob (ParamID::lfoRate, row.removeFromLeft (half));
-        placeChoice (ParamID::lfoWave, row.withTrimmedTop (14).withHeight (56).reduced (2, 0));
-        row = area.removeFromTop (cellH);
+        placeChoice (ParamID::lfoWave, row.reduced (1, 0));
+        row = area.removeFromTop (cellH + 6);
         placeKnob (ParamID::lfoPitch, row.removeFromLeft (half));
         placeKnob (ParamID::lfoFilter, row);
-        area.removeFromTop (10);
-        subPlay = area.removeFromTop (16);
-        row = area.removeFromTop (cellH);
+        area.removeFromTop (14);
+        subPlay = area.removeFromTop (18);
+        row = area.removeFromTop (cellH + 6);
         placeKnob (ParamID::glide, row.removeFromLeft (half));
-        placeChoice (ParamID::voiceMode, row.withTrimmedTop (14).withHeight (56).reduced (2, 0));
+        placeChoice (ParamID::voiceMode, row.reduced (1, 0));
+        row = area.removeFromTop (cellH + 6);
+        placeKnob (ParamID::bendRange, row.removeFromLeft (half));
     }
 
-    const int ky = H - footerH - keyboardH - 4;
-    pitchWheel.setBounds (14, ky, 34, keyboardH);
-    modWheel.setBounds (52, ky, 34, keyboardH);
+    const int ky = H - footerH - keyboardH;
+    pegel.setBounds (94, ky - pegelH - 3, W - 108, pegelH);
+    pitchWheel.setBounds (14, ky - pegelH - 3, 34, keyboardH + pegelH + 3);
+    modWheel.setBounds (52, ky - pegelH - 3, 34, keyboardH + pegelH + 3);
     keyboard.setBounds (94, ky, W - 108, keyboardH);
     keyboard.setKeyWidth ((float) (W - 108) / 50.0f);   // 24..108 = 50 weisse Tasten
     keyboard.setLowestVisibleKey (24);
@@ -393,12 +435,9 @@ void K55Main::resized()
 // --------------------------------------------------------------- Zeichnen
 void K55Main::drawSubtitle (juce::Graphics& g, juce::Rectangle<int> r, const juce::String& text)
 {
-    g.setColour (K54Colours::creamDim.withAlpha (0.7f));
-    g.setFont (K54Fonts::make (K54Fonts::syncopate(), 8.5f, 0.25f));
+    g.setColour (K54Colours::creamDim);
+    g.setFont (K54Fonts::text (13.0f, true));
     g.drawText (text, r, juce::Justification::centredLeft);
-    const int textW = (int) juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), text) + 8;
-    g.setColour (K54Colours::line);
-    g.fillRect (r.getX() + textW, r.getCentreY(), r.getWidth() - textW, 1);
 }
 
 void K55Main::paint (juce::Graphics& g)
@@ -406,90 +445,53 @@ void K55Main::paint (juce::Graphics& g)
     using namespace K54Colours;
     g.fillAll (black);
 
-    // ----- Kopfzeile: Logo | Pegel + Gain | Modellname | Presets
+    // ----- Kopfzeile: Logo | Name | Klang | Pegel | Frank E.
+    drawKellerMeter (g, { 14.0f, 12.0f, 40.0f, 40.0f }, cream, gold);
+    g.setColour (cream);
+    g.setFont (K54Fonts::make (K54Fonts::logo(), 15.0f, 0.1f));
+    g.drawText ("KELLER", 60, 17, 100, 32, juce::Justification::centredLeft);
+    const int kellerW = (int) juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), "KELLER");
+    g.setColour (gold);
+    g.setFont (K54Fonts::make (K54Fonts::monoton(), 28.0f));
+    g.drawText ("54", 60 + kellerW + 5, 15, 60, 34, juce::Justification::centredLeft);
+
+    g.setColour (cream);
+    g.setFont (K54Fonts::text (25.0f, true));
+    g.drawText ("K-54 Synth", juce::Rectangle<int> (222, 8, 170, 32), juce::Justification::centredLeft);
+    g.setColour (creamDim);
+    g.setFont (K54Fonts::text (13.0f));
+    g.drawText ("by Frank E.", juce::Rectangle<int> (223, 38, 170, 16), juce::Justification::centredLeft);
+
+    if (portrait.isValid())
     {
-        drawKellerMeter (g, { 18.0f, 16.0f, 44.0f, 44.0f }, cream, gold);
-        g.setColour (cream);
-        g.setFont (K54Fonts::make (K54Fonts::syncopateBold(), 19.0f, 0.14f));
-        g.drawText ("KELLER", 70, 22, 120, 34, juce::Justification::centredLeft);
-        const int kellerW = (int) juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), "KELLER");
-        g.setColour (gold);
-        g.setFont (K54Fonts::make (K54Fonts::monoton(), 36.0f));
-        g.drawText ("54", 70 + kellerW + 8, 18, 70, 42, juce::Justification::centredLeft);
-
-        g.setColour (creamDim.withAlpha (0.7f));
-        g.setFont (K54Fonts::make (K54Fonts::syncopate(), 7.5f, 0.3f));
-        g.drawText ("MAIN OUT", 244, 9, 120, 12, juce::Justification::centredLeft);
-
-        // Frank E. als schlichte Linienzeichnung (schwarz auf weiss)
-        if (portrait.isValid())
-        {
-            const juce::Rectangle<float> pr (514.0f, 12.0f, 56.0f, 56.0f);
-            g.setOpacity (1.0f);
-            g.drawImage (portrait, pr, juce::RectanglePlacement::centred | juce::RectanglePlacement::fillDestination);
-        }
-
-        g.setColour (cream);
-        g.setFont (K54Fonts::make (K54Fonts::syncopateBold(), 28.0f, 0.18f));
-        g.drawText ("K-54 S", juce::Rectangle<int> (586, 8, 200, 36), juce::Justification::centredLeft);
-        g.setColour (gold);
-        g.setFont (K54Fonts::make (K54Fonts::syncopate(), 8.0f, 0.3f));
-        g.drawText ("BY FRANK E.", juce::Rectangle<int> (588, 42, 200, 12), juce::Justification::centredLeft);
-        g.setColour (creamDim.withAlpha (0.7f));
-        g.setFont (K54Fonts::make (K54Fonts::syncopate(), 7.0f, 0.25f));
-        g.drawText (ParamChoices::u8 ("ANALOG \xc2\xb7 WAVETABLE \xc2\xb7 SAMPLE"), juce::Rectangle<int> (588, 56, 210, 12), juce::Justification::centredLeft);
-
-        if (K54View::colorful)
-        {
-            g.setGradientFill (K54View::rainbowGradient (0.0f, (float) W, 0.0f, 0.85f));
-            g.fillRect (0, headerH - 2, W, 2);
-        }
-        else
-        {
-            g.setColour (goldDim.withAlpha (0.6f));
-            g.fillRect (0, headerH - 1, W, 1);
-        }
+        juce::Graphics::ScopedSaveState ss (g);
+        const juce::Rectangle<float> pr ((float) W - 14.0f - 48.0f, 9.0f, 48.0f, 48.0f);
+        juce::Path clip; clip.addRoundedRectangle (pr, 8.0f);
+        g.reduceClipRegion (clip);
+        g.drawImage (portrait, pr, juce::RectanglePlacement::centred | juce::RectanglePlacement::fillDestination);
     }
-
-    // Status in der Reiterzeile
-    g.setColour (creamDim.withAlpha (0.7f));
-    g.setFont (K54Fonts::make (K54Fonts::syncopate(), 8.5f, 0.25f));
-    g.drawText ((pianoLoading ? ParamChoices::u8 ("FL\xc3\x9cGEL L\xc3\x84" "DT ...   ") : juce::String())
-                + "VOICES " + juce::String (voices) + " / " + juce::String (SynthEngine::numVoices),
-                statusArea, juce::Justification::centredRight);
 
     if (currentPage == 0)
     {
-        drawK55Section (g, secOsc,    "OSCILLATORS");
-        drawK55Section (g, secFilter, "LADDER FILTER");
-        drawK55Section (g, secEnv,    "CONTOURS");
-        drawK55Section (g, secMod,    "MOD");
-        drawSubtitle (g, subFEnv, "FILTER");
-        drawSubtitle (g, subAEnv, "LOUDNESS");
-        drawSubtitle (g, subOut,  "OUTPUT");
+        drawK55Section (g, secOsc,    "Oszillatoren");
+        drawK55Section (g, secFilter, "Filter");
+        drawK55Section (g, secEnv,    ParamChoices::u8 ("Hüllkurven"));
+        drawK55Section (g, secMod,    "Bewegung");
+        drawSubtitle (g, subFEnv, "Filter");
+        drawSubtitle (g, subAEnv, ParamChoices::u8 ("Lautstärke"));
+        drawSubtitle (g, subOut,  "Ausgang");
         drawSubtitle (g, subLfo,  "LFO");
-        drawSubtitle (g, subPlay, "PLAY");
-
-        for (int i = 0; i < 3; ++i)
-        {
-            auto r = juce::Rectangle<int> (secOsc.getX() + 8, secOsc.getY() + 34 + i * oscRowH + 14, 30, cellH - 14);
-            g.setColour (cream);
-            g.setFont (K54Fonts::make (K54Fonts::syncopateBold(), 11.0f, 0.1f));
-            g.drawText (juce::String (i + 1), r.removeFromTop (r.getHeight() / 2 + 6), juce::Justification::centredBottom);
-            g.setColour (creamDim.withAlpha (0.6f));
-            g.setFont (K54Fonts::make (K54Fonts::syncopate(), 8.0f, 0.2f));
-            g.drawText ("OSC", r, juce::Justification::centredTop);
-        }
+        drawSubtitle (g, subPlay, "Spielweise");
+        for (int i = 0; i < 3; ++i) drawSubtitle (g, oscRows[i], "Oszillator " + juce::String (i + 1));
     }
 
     // ----- Fusszeile
-    {
-        auto f = juce::Rectangle<int> (20, H - footerH, W - 40, footerH);
-        g.setFont (K54Fonts::make (K54Fonts::syncopate(), 8.0f, 0.2f));
-        g.setColour (creamDim.withAlpha (0.65f));
-        g.drawText (ParamChoices::u8 ("KELLER54  \xc2\xb7  RECORDING \xc2\xb7 MIXING \xc2\xb7 PRODUCING"), f, juce::Justification::centredLeft);
-        g.drawText (ParamChoices::u8 ("K-54 S V") + JucePlugin_VersionString + ParamChoices::u8 ("  \xc2\xb7  FRANK E.  \xc2\xb7  PIANO: SALAMANDER GRAND V3, A. HOLM, CC BY 3.0"), f, juce::Justification::centredRight);
-    }
+    auto f = juce::Rectangle<int> (16, H - footerH, W - 32, footerH);
+    g.setFont (K54Fonts::text (11.5f));
+    g.setColour (creamDim.withAlpha (0.75f));
+    g.drawText (ParamChoices::u8 ("Version ") + JucePlugin_VersionString + (pianoLoading ? ParamChoices::u8 ("     Instrumente werden geladen …") : juce::String()), f, juce::Justification::centredLeft);
+    g.drawText (juce::String (voices) + (voices == 1 ? " Stimme" : " Stimmen"), statusArea, juce::Justification::centredLeft);
+    g.drawText (ParamChoices::u8 ("Flügel: Salamander Grand V3, A. Holm, CC BY 3.0     Orchester: VSCO 2 CE, CC0"), f.withTrimmedRight (14), juce::Justification::centredRight);
 }
 
 // --------------------------------------------------------------- Drag & Drop (Finder / DAW)
@@ -535,16 +537,16 @@ void K55Main::rebuildPresetMenu()
     presetBox.clear (juce::dontSendNotification);
     auto* root = presetBox.getRootMenu();
     const auto& list = getFactoryPresets();
-    juce::StringArray cats;
-    for (auto& pr : list) cats.addIfNotAlreadyThere (pr.category);
-    for (auto& cat : cats)
+    root->addItem (1, "Init (leerer Synth)");
+    root->addSeparator();
+    for (int gr = 0; gr < SoundGroups::names().size(); ++gr)
     {
         juce::PopupMenu sub;
-        for (size_t i = 0; i < list.size(); ++i)
-            if (cat == list[i].category)
-                sub.addItem ((int) i + 1, juce::String (list[i].name).toUpperCase());
-        if (cat == "Init") root->addItem (1, "INIT");
-        else root->addSubMenu (cat.toUpperCase(), sub);
+        for (int pass = 0; pass < 2; ++pass)                       // neue Klaenge zuerst
+            for (size_t i = 1; i < list.size(); ++i)
+                if (SoundGroups::groupOf (list[i]) == gr && StartPanel::isNewSound (list[i]) == (pass == 0))
+                    sub.addItem ((int) i + 1, SoundGroups::pretty (list[i].name));
+        if (sub.getNumItems() > 0) root->addSubMenu (gr == SoundGroups::gOwn ? juce::String ("Mit eigenem Sample") : SoundGroups::names()[gr], sub);
     }
 
     userPresets = proc.getUserPresets();
@@ -553,18 +555,18 @@ void K55Main::rebuildPresetMenu()
         root->addSeparator();
         juce::PopupMenu mine, sub;
         juce::String lastCat;
-        auto flush = [&] { if (lastCat.isNotEmpty()) mine.addSubMenu (lastCat.toUpperCase(), sub); sub = {}; };
+        auto flush = [&] { if (lastCat.isNotEmpty()) mine.addSubMenu (lastCat, sub); sub = {}; };
         for (int i = 0; i < userPresets.size(); ++i)
         {
             auto dir = userPresets[i].getParentDirectory();
             const auto cat = dir == K55Processor::getUserPresetFolder() ? juce::String ("User") : dir.getFileName();
             if (cat != lastCat) { flush(); lastCat = cat; }
-            sub.addItem (1000 + i, userPresets[i].getFileNameWithoutExtension().toUpperCase());
+            sub.addItem (1000 + i, userPresets[i].getFileNameWithoutExtension());
         }
         flush();
-        root->addSubMenu (ParamChoices::u8 ("\xe2\x98\x85 MEINE PRESETS"), mine);
+        root->addSubMenu (ParamChoices::u8 ("Eigene Klänge"), mine);
     }
-    presetBox.setText (proc.getPresetName().toUpperCase(), juce::dontSendNotification);
+    presetBox.setText (SoundGroups::pretty (proc.getPresetName()), juce::dontSendNotification);
 }
 
 void K55Main::presetSelected()
@@ -587,7 +589,7 @@ void K55Main::stepPreset (int delta)
     int idx = ids.indexOf (presetBox.getSelectedId());
     if (idx < 0)
         for (int i = 0; i < presetBox.getNumItems(); ++i)
-            if (presetBox.getItemText (i).equalsIgnoreCase (proc.getPresetName())) { idx = i; break; }
+            if (presetBox.getItemText (i).equalsIgnoreCase (SoundGroups::pretty (proc.getPresetName()))) { idx = i; break; }
     idx = (idx < 0) ? 0 : (idx + delta + ids.size()) % ids.size();
     presetBox.setSelectedId (ids[idx], juce::sendNotificationSync);
 }
@@ -595,7 +597,7 @@ void K55Main::stepPreset (int delta)
 void K55Main::savePresetDialog()
 {
     static const juce::StringArray cats { "Bass", "Lead", "Pad", "Keys", "Pluck", "Brass", "FX", "Sample", "User" };
-    auto* w = new juce::AlertWindow ("PRESET SPEICHERN", "Name und Kategorie fuer dein Preset:", juce::MessageBoxIconType::NoIcon, this);
+    auto* w = new juce::AlertWindow ("Klang speichern", ParamChoices::u8 ("Name und Kategorie für deinen Klang:"), juce::MessageBoxIconType::NoIcon, this);
     w->setLookAndFeel (&lnf);
     w->addTextEditor ("name", proc.getPresetName());
     w->addComboBox ("cat", cats, "Kategorie");
@@ -630,7 +632,12 @@ void K55Main::setPage (int page)
     fxTab.setToggleState (page == 3, juce::dontSendNotification);
     harmTab.setToggleState (page == 4, juce::dontSendNotification);
     keysTab.setToggleState (page == 5, juce::dontSendNotification);
+    startTab.setToggleState (page == 6, juce::dontSendNotification);
+    realTab.setToggleState (page == 7, juce::dontSendNotification);
     keysPanel.setVisible (page == 5);
+    startPanel.setVisible (page == 6);
+    realPanel.setVisible (page == 7);
+    for (auto* v : synthViews()) v->setVisible (page == 0);
     harmPanel.setVisible (page == 4);
     for (auto& [id, k] : knobs)   { k->slider.setVisible (page == 0); k->label.setVisible (page == 0); }
     for (auto& [id, c] : choices) { c->box.setVisible (page == 0);    c->label.setVisible (page == 0); }
@@ -642,6 +649,8 @@ void K55Main::setPage (int page)
 
 void K55Main::timerCallback()
 {
+    pegel.update();
+    if (currentPage == 0) for (auto* v : synthViews()) v->refresh();
     outMeter.setLevels (proc.outPeak[0].exchange (0.0f), proc.outPeak[1].exchange (0.0f));
 
     pitchWheel.setValue (proc.bendOut.load());
@@ -649,12 +658,12 @@ void K55Main::timerCallback()
 
     const int v = proc.voicesActive.load();
     const bool pl = proc.isPianoLoading();
-    if (v != voices || pl != pianoLoading) { voices = v; pianoLoading = pl; repaint (statusArea); }
+    if (v != voices || pl != pianoLoading) { voices = v; pianoLoading = pl; repaint (0, H - footerH, W, footerH); }
 
     // UPDATE-Knopf: gold, sobald eine neue Version bereitsteht
     {
         const auto st = updater->get();
-        const juce::String label = st.updateAvailable ? "UPDATE " + st.latest : juce::String ("UPDATE");
+        const juce::String label = st.updateAvailable ? "Update " + st.latest : juce::String ("Update");
         if (label != lastUpdateLabel)
         {
             lastUpdateLabel = label;
@@ -680,19 +689,19 @@ void K55Main::timerCallback()
         const bool smp = w == ParamChoices::wSample;
         const bool empty = smp && proc.getSample() == nullptr;
         choice (waveIds[i]).box.setColour (juce::ComboBox::textColourId, empty ? juce::Colour (0xffE0503A) : K54Colours::cream);
-        choice (waveIds[i]).box.setTooltip (empty ? "Noch kein Sample geladen - Reiter SAMPLE" : juce::String());
+        choice (waveIds[i]).box.setTooltip (empty ? "Noch kein Sound geladen, siehe Reiter Eigene Sounds" : juce::String());
     }
 
     const int pv = proc.presetVersion.load();
     if (pv != lastPresetVersion)
     {
         lastPresetVersion = pv;
-        const auto name = proc.getPresetName();
+        const auto name = SoundGroups::pretty (proc.getPresetName());
         int found = 0;
         for (int i = 0; i < presetBox.getNumItems(); ++i)
             if (presetBox.getItemText (i).equalsIgnoreCase (name)) { found = presetBox.getItemId (i); break; }
         if (found != 0) presetBox.setSelectedId (found, juce::dontSendNotification);
-        else            presetBox.setText (name.toUpperCase(), juce::dontSendNotification);
+        else            presetBox.setText (name, juce::dontSendNotification);
     }
 }
 

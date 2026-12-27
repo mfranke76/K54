@@ -181,3 +181,103 @@ private:
     DelayLine lineL, lineR;
     float lpL = 0.0f, lpR = 0.0f, dCur = -1.0f;
 };
+
+// ---------------------------------------------------------------------------
+//  Hall ab 2.0: 8 Leitungen mit Householder-Rueckkopplung, Diffusion davor und
+//  langsamer Bewegung - dichter und weicher als der fruehere Kammfilter-Hall
+class StudioReverb
+{
+public:
+    void prepare (double sampleRate)
+    {
+        sr = sampleRate;
+        for (int i = 0; i < 8; ++i) lines[i].prepare ((int) (sr * 0.16));
+        for (int c = 0; c < 2; ++c)
+        {
+            pre[c].prepare ((int) (sr * 0.05));
+            for (int k = 0; k < 4; ++k)
+            {
+                static const double ms[2][4] { { 4.77, 3.59, 12.73, 9.31 }, { 5.11, 3.83, 11.97, 10.07 } };
+                ap[c][k].assign ((size_t) juce::jmax (8, (int) (ms[c][k] * 0.001 * sr)), 0.0f);
+                apPos[c][k] = 0;
+            }
+        }
+        reset();
+        set (size, damp);
+    }
+    void reset()
+    {
+        for (auto& l : lines) l.clear();
+        for (auto& l : pre) l.clear();
+        for (auto& c : ap) for (auto& a : c) std::fill (a.begin(), a.end(), 0.0f);
+        std::fill (std::begin (lp), std::end (lp), 0.0f);
+        phase = 0.0;
+    }
+    /** beide 0..1 */
+    void set (float newSize, float newDamp)
+    {
+        size = newSize; damp = newDamp;
+        static const double ms[8] { 31.7, 37.9, 43.1, 49.7, 56.3, 62.9, 71.3, 79.1 };
+        const double scale = 0.55 + 0.95 * size;
+        const double rt = 0.45 * std::pow (16.0, (double) size);                 // 0,45 .. 7,2 s
+        for (int i = 0; i < 8; ++i)
+        {
+            const double t = ms[i] * 0.001 * scale;
+            len[i] = (float) (t * sr);
+            fb[i] = (float) std::pow (10.0, -3.0 * t / rt);
+        }
+        const double fc = 14000.0 * std::pow (0.14, (double) damp);
+        lpCoef = 1.0f - (float) std::exp (-juce::MathConstants<double>::twoPi * fc / sr);
+        gain = 1.75f;                                                            // so laut wie der Hall der 1.x-Versionen
+    }
+    /** ersetzt L/R durch den reinen Hall-Anteil */
+    void process (float* L, float* R, int n) noexcept
+    {
+        const float preD = (float) (0.004 + 0.02 * size) * (float) sr;
+        const double inc = 0.37 / sr;
+        for (int s = 0; s < n; ++s)
+        {
+            float in[2] { L[s], R[s] };
+            for (int c = 0; c < 2; ++c)
+            {
+                pre[c].push (in[c]);
+                float x = pre[c].read (preD);
+                for (int k = 0; k < 4; ++k)
+                {
+                    auto& b = ap[c][k]; int& q = apPos[c][k];
+                    const float d = b[(size_t) q], g = k < 2 ? 0.72f : 0.62f;
+                    const float w = x + d * g;
+                    x = d - w * g;
+                    b[(size_t) q] = w;
+                    if (++q >= (int) b.size()) q = 0;
+                }
+                in[c] = x;
+            }
+            if ((s & 7) == 0)
+            {
+                for (int i = 0; i < 4; ++i) mod[i] = (float) std::sin (juce::MathConstants<double>::twoPi * (phase + i * 0.25)) * 0.00022f * (float) sr;
+                phase += inc * 8.0; if (phase >= 1.0) phase -= 1.0;
+            }
+            float y[8], sum = 0.0f;
+            for (int i = 0; i < 8; ++i)
+            {
+                const float v = lines[i].read (len[i] + mod[i & 3]);
+                lp[i] += (v - lp[i]) * lpCoef;
+                y[i] = lp[i] * fb[i];
+                sum += y[i];
+            }
+            sum *= 0.25f;
+            for (int i = 0; i < 8; ++i) lines[i].push (y[i] - sum + in[i & 1] * (i & 2 ? -0.5f : 0.5f));
+            L[s] = (y[0] + y[2] - y[4] + y[6] + 0.35f * (y[1] - y[5])) * gain;
+            R[s] = (y[1] + y[3] - y[5] + y[7] + 0.35f * (y[0] - y[4])) * gain;
+        }
+    }
+
+private:
+    double sr = 44100.0, phase = 0.0;
+    float size = 0.7f, damp = 0.4f, gain = 0.4f, lpCoef = 0.5f;
+    DelayLine lines[8], pre[2];
+    std::vector<float> ap[2][4];
+    int apPos[2][4] {};
+    float len[8] {}, fb[8] {}, lp[8] {}, mod[4] {};
+};

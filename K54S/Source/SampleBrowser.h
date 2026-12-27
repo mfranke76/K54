@@ -14,19 +14,19 @@ public:
     {
         buildSources();
         addAndMakeVisible (sourceBox);
-        for (int i = 0; i < sources.size(); ++i) sourceBox.addItem (sources[i].name.toUpperCase(), i + 1);
+        for (int i = 0; i < sources.size(); ++i) sourceBox.addItem (sources[i].name, i + 1);
         sourceBox.onChange = [this] { selectSource (sourceBox.getSelectedItemIndex()); };
         sourceBox.setTooltip ("Wo gesucht wird: Logic-Loops, Sample-Platten, Aufnahmen oder eigene Ordner");
 
         addAndMakeVisible (search);
-        search.setTextToShowWhenEmpty ("SUCHEN (Z. B. KICK 120 PIANO)", K54Colours::creamDim.withAlpha (0.5f));
+        search.setTextToShowWhenEmpty ("Suchen, z. B. kick 120 piano", K54Colours::creamDim.withAlpha (0.5f));
         search.setFont (K54Fonts::make (K54Fonts::syncopate(), 10.0f, 0.04f));
         search.onTextChange = [this] { applyFilter(); };
 
         addAndMakeVisible (list);
         list.setModel (this);
         list.setRowHeight (24);
-        list.setColour (juce::ListBox::backgroundColourId, juce::Colour (0xff0E0E10));
+        list.setColour (juce::ListBox::backgroundColourId, K54Colours::deep);
         list.setColour (juce::ListBox::outlineColourId, K54Colours::line);
         list.setOutlineThickness (1);
 
@@ -150,7 +150,7 @@ private:
             if (safe == nullptr || ! fc.getResult().isDirectory()) return;
             safe->sources.add ({ fc.getResult().getFileName(), { fc.getResult() }, true });
             safe->saveCustom();
-            safe->sourceBox.addItem (fc.getResult().getFileName().toUpperCase(), safe->sources.size());
+            safe->sourceBox.addItem (fc.getResult().getFileName(), safe->sources.size());
             safe->sourceBox.setSelectedItemIndex (safe->sources.size() - 1, juce::sendNotificationSync);
         });
     }
@@ -163,7 +163,7 @@ private:
         shown.clear();
         list.updateContent();
         scanning = true;
-        status = "SUCHE DATEIEN ...";
+        status = "Suche Dateien ...";
         repaint();
         scanner.request (idx, sources[idx].roots);
     }
@@ -184,8 +184,8 @@ private:
         }
         list.updateContent();
         list.repaint();
-        status = scanning ? juce::String ("SUCHE DATEIEN ...")
-                          : juce::String (shown.size()) + " VON " + juce::String (files.size()) + " DATEIEN" + (truncated ? " (ERSTE 20000)" : "");
+        status = scanning ? juce::String ("Suche Dateien ...")
+                          : juce::String (shown.size()) + " von " + juce::String (files.size()) + " Dateien" + (truncated ? " (erste 20000)" : "");
         repaint();
     }
 
@@ -209,10 +209,10 @@ private:
         g.setColour (selected ? cream : cream.withAlpha (0.9f));
         g.setFont (K54Fonts::make (K54Fonts::syncopate(), 9.5f, 0.02f));
         auto r = juce::Rectangle<int> (8, 0, w - 16, h);
-        g.drawText (f.getFileNameWithoutExtension().toUpperCase(), r.removeFromLeft ((int) (w * 0.62f)), juce::Justification::centredLeft, true);
+        g.drawText (f.getFileNameWithoutExtension(), r.removeFromLeft ((int) (w * 0.62f)), juce::Justification::centredLeft, true);
         g.setColour (creamDim.withAlpha (0.6f));
         g.setFont (K54Fonts::make (K54Fonts::syncopate(), 7.5f, 0.05f));
-        g.drawText (f.getParentDirectory().getFileName().toUpperCase(), r, juce::Justification::centredRight, true);
+        g.drawText (f.getParentDirectory().getFileName(), r, juce::Justification::centredRight, true);
     }
     void selectedRowsChanged (int) override { if (autoBtn.getToggleState()) previewSelected(); }
     void listBoxItemDoubleClicked (int, const juce::MouseEvent&) override { loadSelected(); }
@@ -222,7 +222,7 @@ private:
     void timerCallback() override
     {
         const bool p = proc.previewPlaying.load();
-        if (p != lastPlaying) { lastPlaying = p; playBtn.setButtonText (p ? ParamChoices::u8 ("\xe2\x96\xa0 STOP") : ParamChoices::u8 ("\xe2\x96\xb6 H\xc3\x96REN")); }
+        if (p != lastPlaying) { lastPlaying = p; playBtn.setButtonText (p ? ParamChoices::u8 ("\xe2\x96\xa0 Stopp") : ParamChoices::u8 ("\xe2\x96\xb6 H\xc3\xb6ren")); }
     }
 
     // ------------------------------------------------------------ Hintergrund-Suche
@@ -277,7 +277,7 @@ private:
     juce::ComboBox sourceBox;
     juce::TextEditor search;
     juce::ListBox list;
-    juce::TextButton playBtn { ParamChoices::u8 ("\xe2\x96\xb6 H\xc3\x96REN") }, loadBtn { "LADEN" }, addBtn { "+" }, autoBtn { ParamChoices::u8 ("AUTO-H\xc3\x96REN") };
+    juce::TextButton playBtn { ParamChoices::u8 ("\xe2\x96\xb6 H\xc3\xb6ren") }, loadBtn { "Laden" }, addBtn { "+" }, autoBtn { ParamChoices::u8 ("Auto-H\xc3\xb6ren") };
     std::unique_ptr<juce::FileChooser> chooser;
     Scanner scanner;
 };

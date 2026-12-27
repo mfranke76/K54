@@ -1,7 +1,7 @@
 #!/bin/bash
 # =============================================================================
-#  K-54 S – erzeugt einen fertigen Mac-Installer:  K-54 S-<Version>-Installer.dmg
-#  Inhalt der DMG: "K-54 S installieren.pkg" (installiert AU, VST3 und App)
+#  K-54 Synth – erzeugt einen fertigen Mac-Installer:  K-54 Synth-<Version>-Installer.dmg
+#  Inhalt der DMG: "K-54 Synth installieren.pkg" (installiert AU, VST3 und App)
 #
 #  Aufruf im Terminal:   ./make-installer.sh
 #  Voraussetzung:        Xcode Command Line Tools + CMake (einmalig)
@@ -11,7 +11,7 @@ cd "$(dirname "$0")"
 ROOT="$(pwd)"
 
 echo ""
-echo "  KELLER54 · K-54 S Installer"
+echo "  KELLER54 · K-54 Synth Installer"
 echo "  -------------------------"
 
 # ---------- Werkzeuge pruefen
@@ -43,7 +43,7 @@ BUILD="$ROOT/build-installer"
 ART="$BUILD/K55_artefacts/Release"
 STAGE="$BUILD/pkgroot"
 DMGDIR="$BUILD/dmg"
-DMG="$ROOT/K-54 S-$VERSION-Installer.dmg"
+DMG="$ROOT/K-54 Synth-$VERSION-Installer.dmg"
 
 # ---------- Signieren & Notarisieren (optional, sonst Ad-hoc wie bisher)
 #   K54_SIGN_APP        = "Developer ID Application: Marco Franke (TEAMID)"
@@ -89,12 +89,14 @@ notarize() {
 }
 
 # ---------- Bauen (Universal: Apple Silicon + Intel)
-echo "==> Kompilieren von K-54 S $VERSION (beim ersten Mal 5-10 Minuten)"
+echo "==> Kompilieren von K-54 Synth $VERSION (beim ersten Mal 5-10 Minuten)"
 cmake -B "$BUILD" -DCMAKE_BUILD_TYPE=Release -DK55_COPY_AFTER_BUILD=OFF >/dev/null
 cmake --build "$BUILD" --config Release -j "$(sysctl -n hw.ncpu)"
 
-for B in "AU/K-54 S.component" "VST3/K-54 S.vst3" "Standalone/K-54 S.app"; do
+for B in "AU/K-54 Synth.component" "VST3/K-54 Synth.vst3" "Standalone/K-54 Synth.app"; do
   if [ ! -d "$ART/$B" ]; then echo "Fehler: $ART/$B wurde nicht gebaut."; exit 1; fi
+  # die Aufnahmen (Fluegel, Orchester) muessen im Bundle liegen
+  [ -f "$ART/$B/Contents/Resources/Instrumente/instrumente.k54bank" ] || { echo "Fehler: Instrumente fehlen in $B"; exit 1; }
   sign_bundle "$ART/$B"
 done
 
@@ -102,9 +104,9 @@ done
 echo "==> Installationspaket erstellen"
 rm -rf "$STAGE" "$DMGDIR" "$BUILD/scripts" "$BUILD/res"
 mkdir -p "$STAGE/Library/Audio/Plug-Ins/Components" "$STAGE/Library/Audio/Plug-Ins/VST3" "$STAGE/Applications"
-ditto "$ART/AU/K-54 S.component"   "$STAGE/Library/Audio/Plug-Ins/Components/K-54 S.component"
-ditto "$ART/VST3/K-54 S.vst3"      "$STAGE/Library/Audio/Plug-Ins/VST3/K-54 S.vst3"
-ditto "$ART/Standalone/K-54 S.app" "$STAGE/Applications/K-54 S.app"
+ditto "$ART/AU/K-54 Synth.component"   "$STAGE/Library/Audio/Plug-Ins/Components/K-54 Synth.component"
+ditto "$ART/VST3/K-54 Synth.vst3"      "$STAGE/Library/Audio/Plug-Ins/VST3/K-54 Synth.vst3"
+ditto "$ART/Standalone/K-54 Synth.app" "$STAGE/Applications/K-54 Synth.app"
 
 # Bundles immer an den festen Ort installieren (nicht "umziehen" lassen)
 pkgbuild --analyze --root "$STAGE" "$BUILD/component.plist" >/dev/null
@@ -120,10 +122,15 @@ mkdir -p "$BUILD/scripts"
 cat > "$BUILD/scripts/postinstall" <<'POST'
 #!/bin/bash
 for H in /Users/*; do
-  rm -rf "$H/Library/Audio/Plug-Ins/Components/K-54 S.component" "$H/Library/Audio/Plug-Ins/VST3/K-54 S.vst3" 2>/dev/null
+  for N in "K-54 Synth" "K-54 S"; do
+    rm -rf "$H/Library/Audio/Plug-Ins/Components/$N.component" "$H/Library/Audio/Plug-Ins/VST3/$N.vst3" 2>/dev/null
+  done
+  rm -rf "$H/Applications/K-54 S.app" 2>/dev/null
 done
+# Bis 1.6 hiess das Plugin "K-54 S" - gleiche Kennung, deshalb die alte Fassung entfernen (Presets, Samples, Projekte bleiben)
+rm -rf "/Library/Audio/Plug-Ins/Components/K-54 S.component" "/Library/Audio/Plug-Ins/VST3/K-54 S.vst3" "/Applications/K-54 S.app" 2>/dev/null
 # Quarantaene-Kennzeichen entfernen, damit DAW und App ohne Rueckfrage starten
-xattr -dr com.apple.quarantine "/Library/Audio/Plug-Ins/Components/K-54 S.component" "/Library/Audio/Plug-Ins/VST3/K-54 S.vst3" "/Applications/K-54 S.app" 2>/dev/null
+xattr -dr com.apple.quarantine "/Library/Audio/Plug-Ins/Components/K-54 Synth.component" "/Library/Audio/Plug-Ins/VST3/K-54 Synth.vst3" "/Applications/K-54 Synth.app" 2>/dev/null
 killall -9 AudioComponentRegistrar 2>/dev/null
 exit 0
 POST
@@ -148,17 +155,17 @@ productbuild --distribution "$BUILD/distribution.xml" \
              --resources "$BUILD/res" \
              --package-path "$BUILD" \
              "${PB_SIGN[@]}" \
-             "$DMGDIR/K-54 S installieren.pkg" >/dev/null
-[ -n "$K54_SIGN_INSTALLER" ] && notarize "$DMGDIR/K-54 S installieren.pkg"
+             "$DMGDIR/K-54 Synth installieren.pkg" >/dev/null
+[ -n "$K54_SIGN_INSTALLER" ] && notarize "$DMGDIR/K-54 Synth installieren.pkg"
 
 cp Installer/Anleitung.txt "$DMGDIR/Anleitung.txt"
-cp "Installer/K-54 S deinstallieren.command" "$DMGDIR/K-54 S deinstallieren.command"
-chmod +x "$DMGDIR/K-54 S deinstallieren.command"
+cp "Installer/K-54 S deinstallieren.command" "$DMGDIR/K-54 Synth deinstallieren.command"
+chmod +x "$DMGDIR/K-54 Synth deinstallieren.command"
 
 # ---------- DMG
 echo "==> DMG erstellen"
 rm -f "$DMG"
-hdiutil create -volname "K-54 S $VERSION" -srcfolder "$DMGDIR" -ov -format UDZO "$DMG" >/dev/null
+hdiutil create -volname "K-54 Synth $VERSION" -srcfolder "$DMGDIR" -ov -format UDZO "$DMG" >/dev/null
 
 if [ -n "$K54_SIGN_APP" ]; then
   codesign --force --timestamp --sign "$K54_SIGN_APP" "$DMG"
@@ -167,5 +174,5 @@ fi
 
 echo ""
 echo "Fertig:  $DMG"
-echo "Doppelklick auf die DMG, dann auf 'K-54 S installieren.pkg'."
+echo "Doppelklick auf die DMG, dann auf 'K-54 Synth installieren.pkg'."
 open -R "$DMG" 2>/dev/null || true

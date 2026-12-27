@@ -9,6 +9,9 @@
 #include "KeysPanel.h"
 #include "UpdatePanel.h"
 #include "SynthView.h"
+#include "Displays.h"
+#include "InstrumentPanel.h"
+#include "StartPanel.h"
 
 // ---------------------------------------------------------------------------
 //  Main-Ausgangspegel neben dem Logo (Stereo, Peak-Hold, Clip-Anzeige)
@@ -50,7 +53,7 @@ public:
             g.setColour (clip[c] ? juce::Colour (0xffE0503A) : panelHi);
             g.fillRoundedRectangle (clipBox, 3.0f);
         }
-        g.setFont (K54Fonts::make (K54Fonts::syncopate(), 7.0f, 0.05f));
+        g.setFont (K54Fonts::text (10.5f));
         g.setColour (creamDim.withAlpha (0.6f));
         const float w = bars.getWidth() - 13.0f;
         for (int db : { -36, -24, -12, -6, 0 })
@@ -108,9 +111,9 @@ public:
     {
         using namespace K54Colours;
         auto b = getLocalBounds().toFloat();
-        auto lab = b.removeFromBottom (12.0f);
+        auto lab = b.removeFromBottom (14.0f);
         auto w = b.reduced (2.0f, 1.0f);
-        g.setColour (juce::Colour (0xff0E0E11));
+        g.setColour (K54Colours::deep);
         g.fillRoundedRectangle (w, 6.0f);
         // Walze mit Rillen, die sich mit dem Wert bewegen
         {
@@ -131,8 +134,8 @@ public:
         g.fillRoundedRectangle (w.getX() + 3.0f, my - 2.0f, w.getWidth() - 6.0f, 4.0f, 2.0f);
         }
         g.setColour (creamDim.withAlpha (0.7f));
-        g.setFont (K54Fonts::make (K54Fonts::syncopate(), 6.5f, 0.05f));
-        g.drawText (pitch ? "PITCH" : "MOD", lab, juce::Justification::centred);
+        g.setFont (K54Fonts::text (11.0f));
+        g.drawText (pitch ? "Pitch" : "Mod", lab, juce::Justification::centred);
     }
 
 private:
@@ -142,11 +145,11 @@ private:
 };
 
 // ---------------------------------------------------------------------------
-//  Gesamte Oberflaeche in fester Groesse (1160 x 640); das Editor-Fenster skaliert sie
+//  Gesamte Oberflaeche in fester Groesse (1160 x 720); das Editor-Fenster skaliert sie
 class K55Main : public juce::Component, public juce::FileDragAndDropTarget, private juce::Timer
 {
 public:
-    static constexpr int W = 1160, H = 640;
+    static constexpr int W = 1160, H = 720;
     explicit K55Main (K55Processor&);
     ~K55Main() override;
 
@@ -182,6 +185,9 @@ private:
     void placeChoice (const char* id, juce::Rectangle<int> cell);
     void drawSubtitle (juce::Graphics&, juce::Rectangle<int> r, const juce::String& text);
 
+    std::vector<ParamView*> synthViews();
+    juce::Rectangle<int> oscRows[3];
+    juce::String sec;                                  // Bereich der naechsten Regler (bestimmt die Farbe)
     void rebuildPresetMenu();
     void presetSelected();
     void stepPreset (int delta);
@@ -196,7 +202,7 @@ private:
     std::map<std::string, std::unique_ptr<Choice>> choices;
 
     juce::ComboBox   presetBox, sizeBox;
-    juce::TextButton prevButton { "<" }, nextButton { ">" }, saveButton { "SAVE" };
+    juce::TextButton prevButton { "<" }, nextButton { ">" }, saveButton { "Speichern" };
     juce::Array<juce::File> userPresets;
     int lastPresetVersion = -1;
 
@@ -207,8 +213,8 @@ private:
     juce::MidiKeyboardComponent keyboard;
     WheelView pitchWheel, modWheel;
 
-    juce::TextButton synthTab { "SYNTH" }, modTab { "MOD" }, sampleTab { "SAMPLE" }, fxTab { "FX" }, harmTab { "HARMONY" }, keysTab { "KEYS" };
-    LearnButton harmButton { ParamChoices::u8 ("\xe2\x99\xab HARMONIE") };
+    juce::TextButton startTab { "Start" }, synthTab { "Synth" }, realTab { "Instrumente" }, keysTab { "Keys" }, sampleTab { "Eigene Sounds" }, modTab { "Modulation" }, fxTab { "Effekte" }, harmTab { "Harmonie" };
+    LearnButton harmButton { "Harmonie an" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> harmAtt;
     juce::Image portrait;
     ModPanel modPanel;
@@ -216,11 +222,17 @@ private:
     SamplePanel samplePanel;
     FxPanel fxPanel;
     KeysPanel keysPanel;
+    InstrumentPanel realPanel;
+    StartPanel startPanel;
+    WaveThumb thumb1, thumb2, thumb3;
+    FilterView filterView;
+    EnvView fltEnvView, ampEnvView;
+    PegelBand pegel;
     juce::SharedResourcePointer<K54SUpdater> updater;
-    juce::TextButton updateButton { "UPDATE" };
+    juce::TextButton updateButton { "Update" };
     UpdatePanel updatePanel { *updater };
     juce::String lastUpdateLabel;
-    int currentPage = 0, voices = 0;
+    int currentPage = 6, voices = 0;
     bool pianoLoading = false;
     int lastWave[3] { -1, -1, -1 };
     bool lastEmpty[3] {};
@@ -232,7 +244,7 @@ private:
     std::unique_ptr<juce::PropertiesFile> viewSettings;
     SynthStyle viewStyle;
     std::unique_ptr<SynthViewPanel> viewPanel;
-    juce::TextButton viewButton { "ANSICHT" }, colorButton { "FARBIG" };
+    juce::TextButton viewButton { "Ansicht" };
 
 public:
     const SynthStyle& getViewStyle() const noexcept { return viewStyle; }

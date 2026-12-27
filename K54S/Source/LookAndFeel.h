@@ -5,29 +5,37 @@
 // Farben aus dem Keller54-Logo (Schwarz / Gold / Creme)
 namespace K54Colours
 {
-    inline const juce::Colour black    { 0xff09090B };
-    inline const juce::Colour panel    { 0xff131316 };
-    inline const juce::Colour panelHi  { 0xff1D1D22 };
-    inline const juce::Colour line     { 0xff26262C };
-    inline const juce::Colour knobBody { 0xff202026 };
+    inline const juce::Colour black    { 0xff14161B };   // Grundflaeche (Nachtblau-Grau statt Schwarz)
+    inline const juce::Colour deep     { 0xff0E1014 };   // Anzeigen
+    inline const juce::Colour panel    { 0xff1D2128 };
+    inline const juce::Colour panelHi  { 0xff292E37 };
+    inline const juce::Colour line     { 0xff363C47 };
+    inline const juce::Colour knobBody { 0xff303641 };
     // ab 1.4 umschaltbar (ANSICHT): Hauptfarbe, gedimmte Hauptfarbe, Zweitfarbe
-    inline juce::Colour accent2  { 0xff6FC3DF };   // Modulation / Loop (kuehles Blau)
-    inline juce::Colour gold     { 0xffD4AF6A };
+    inline juce::Colour accent2  { 0xff6FB7F0 };   // Modulation / Loop (kuehles Blau)
+    inline juce::Colour gold     { 0xffE2B866 };
     inline juce::Colour goldDim  { 0xff9A7430 };
-    inline const juce::Colour cream    { 0xffF3EEE4 };
-    inline const juce::Colour creamDim { 0xffB9B2A4 };
+    inline const juce::Colour cream    { 0xffF6F2EA };
+    inline const juce::Colour creamDim { 0xffB4B7BE };
 }
 
 struct K54Fonts
 {
+    // Oberflaeche: Manrope (gut lesbar). Die Namen stammen aus 1.x, wo dort Syncopate stand.
     static juce::Typeface::Ptr syncopateBold()
     {
-        static auto t = juce::Typeface::createSystemTypefaceFor (BinaryData::SyncopateBold_ttf, BinaryData::SyncopateBold_ttfSize);
+        static auto t = juce::Typeface::createSystemTypefaceFor (BinaryData::ManropeBold_ttf, BinaryData::ManropeBold_ttfSize);
         return t;
     }
     static juce::Typeface::Ptr syncopate()
     {
-        static auto t = juce::Typeface::createSystemTypefaceFor (BinaryData::SyncopateRegular_ttf, BinaryData::SyncopateRegular_ttfSize);
+        static auto t = juce::Typeface::createSystemTypefaceFor (BinaryData::ManropeMedium_ttf, BinaryData::ManropeMedium_ttfSize);
+        return t;
+    }
+    /** nur fuer das Logo */
+    static juce::Typeface::Ptr logo()
+    {
+        static auto t = juce::Typeface::createSystemTypefaceFor (BinaryData::SyncopateBold_ttf, BinaryData::SyncopateBold_ttfSize);
         return t;
     }
     static juce::Typeface::Ptr monoton()
@@ -37,7 +45,14 @@ struct K54Fonts
     }
     static juce::Font make (juce::Typeface::Ptr tf, float height, float kerning = 0.0f)
     {
+        // Groessen aus 1.x: Syncopate laeuft breit und klein, Manrope braucht mehr Hoehe und keine Sperrung
+        if (tf == syncopate() || tf == syncopateBold())
+            return juce::Font (juce::FontOptions (tf).withHeight (height < 13.0f ? juce::jmax (12.5f, height * 1.45f) : height * 1.15f));
         return juce::Font (juce::FontOptions (tf).withHeight (height).withKerningFactor (kerning));
+    }
+    static juce::Font text (float height, bool bold = false)
+    {
+        return juce::Font (juce::FontOptions (bold ? syncopateBold() : syncopate()).withHeight (height));
     }
 };
 
@@ -87,48 +102,33 @@ namespace K54View
         return g;
     }
 
+    /** Farbe = Aufgabe: Klangquelle gold, Filter koralle, Huellkurven mint, Bewegung blau, Effekte flieder */
     inline juce::Colour sectionAccent (const juce::String& title)
     {
+        if (! colorful) return K54Colours::gold;
         if (accentMode == 1) return customAccent;
-        static const juce::uint32 pal[] { 0xffffb03a, 0xffff6f91, 0xff5fe08a, 0xffb58cff, 0xff4fd2ff, 0xffffe066, 0xffff8a5c, 0xff6fe0d0 };
-        return juce::Colour (pal[(juce::uint32) title.hashCode() % 8u]);
+        auto has = [&] (std::initializer_list<const char*> w) { for (auto* x : w) if (title.containsIgnoreCase (x)) return true; return false; };
+        if (has ({ "filter", "klangfarbe" }))                               return juce::Colour (0xffF2836B);
+        if (has ({ "kurve", "spielweise", "ausgang", "akkord" }))           return juce::Colour (0xff62D2A8);
+        if (has ({ "lfo", "matrix", "bewegung", "rad", "talkbox" }))        return juce::Colour (0xff6FB7F0);
+        if (has ({ "effekt", "chorus", "raum", "eingang", "loops" }))       return juce::Colour (0xffB9A0F5);
+        return K54Colours::gold;
     }
 }
 
-// Sektion im K-54 S-Look: weicher Verlauf, goldene Marke vor dem Titel
+// Modul: ruhige Flaeche, Titel mit Farbpunkt
 inline void drawK55Section (juce::Graphics& g, juce::Rectangle<int> r, const juce::String& title)
 {
     using namespace K54Colours;
     auto b = r.toFloat();
-    if (K54View::colorful)
-    {
-        const auto acc = K54View::sectionAccent (title);
-        g.setGradientFill (juce::ColourGradient (panelHi.interpolatedWith (acc, 0.12f).withAlpha (0.9f), 0.0f, b.getY(),
-                                                 panel, 0.0f, b.getY() + 110.0f, false));
-        g.fillRoundedRectangle (b, 10.0f);
-        g.setColour (acc.withAlpha (0.32f));
-        g.drawRoundedRectangle (b.reduced (0.5f), 10.0f, 1.0f);
-        juce::ColourGradient top (acc.withAlpha (0.0f), b.getX(), 0.0f, acc.withAlpha (0.0f), b.getRight(), 0.0f, false);
-        top.addColour (0.15, acc.withAlpha (0.9f));
-        top.addColour (0.6, acc.withAlpha (0.3f));
-        g.setGradientFill (top);
-        g.fillRect (b.getX() + 10.0f, b.getY(), b.getWidth() - 20.0f, 2.0f);
-        g.setColour (acc);
-        g.fillRoundedRectangle (b.getX() + 12.0f, b.getY() + 12.0f, 3.0f, 12.0f, 1.5f);
-        g.setColour (cream);
-        g.setFont (K54Fonts::make (K54Fonts::syncopateBold(), 10.0f, 0.28f));
-        g.drawText (title, juce::Rectangle<float> (b.getX() + 22.0f, b.getY() + 8.0f, b.getWidth() - 30.0f, 20.0f), juce::Justification::centredLeft);
-        return;
-    }
-    g.setGradientFill (juce::ColourGradient (panelHi.withAlpha (0.75f), 0.0f, b.getY(), panel, 0.0f, b.getY() + 90.0f, false));
-    g.fillRoundedRectangle (b, 10.0f);
-    g.setColour (line.withAlpha (0.8f));
-    g.drawRoundedRectangle (b.reduced (0.5f), 10.0f, 1.0f);
-    g.setColour (gold);
-    g.fillRoundedRectangle (b.getX() + 12.0f, b.getY() + 12.0f, 3.0f, 12.0f, 1.5f);
+    g.setColour (panel);
+    g.fillRoundedRectangle (b, 12.0f);
+    if (title.isEmpty()) return;
+    g.setColour (K54View::sectionAccent (title));
+    g.fillEllipse (b.getX() + 14.0f, b.getY() + 15.0f, 7.0f, 7.0f);
     g.setColour (cream);
-    g.setFont (K54Fonts::make (K54Fonts::syncopateBold(), 10.0f, 0.28f));
-    g.drawText (title, juce::Rectangle<float> (b.getX() + 22.0f, b.getY() + 8.0f, b.getWidth() - 30.0f, 20.0f), juce::Justification::centredLeft);
+    g.setFont (K54Fonts::text (15.5f, true));
+    g.drawText (title, juce::Rectangle<float> (b.getX() + 28.0f, b.getY() + 8.0f, b.getWidth() - 36.0f, 21.0f), juce::Justification::centredLeft);
 }
 
 class K54LookAndFeel : public juce::LookAndFeel_V4
@@ -169,7 +169,7 @@ public:
         setColour (juce::CaretComponent::caretColourId,      gold);
     }
 
-    // Moderner, flacher Regler: Ring mit Leuchten, ruhiger Knopf, kurzer Zeiger
+    // Regler: kraeftiger Farbbogen in der Farbe des Moduls, ruhiger Knopf, Punkt als Zeiger
     void drawRotarySlider (juce::Graphics& g, int x, int y, int w, int h, float pos,
                            float startAngle, float endAngle, juce::Slider& s) override
     {
@@ -177,51 +177,42 @@ public:
         auto b = juce::Rectangle<int> (x, y, w, h).toFloat().reduced (2.0f);
         const float r  = std::min (b.getWidth(), b.getHeight()) * 0.5f;
         const float cx = b.getCentreX(), cy = b.getCentreY();
-        const float lineW = std::max (2.5f, r * 0.1f);
-        const float arcR = r - lineW * 0.5f - 1.0f;
+        const float lineW = juce::jlimit (3.0f, 7.0f, r * 0.15f);
+        const float arcR = r - lineW * 0.5f;
         const float angle = startAngle + pos * (endAngle - startAngle);
         const bool on = s.isEnabled();
+        const auto& props = s.getProperties();
+        const juce::Colour col = props.contains ("sec") ? K54View::sectionAccent (props["sec"].toString())
+                               : props.contains ("accent") ? accent2 : gold;
 
+        const juce::PathStrokeType stroke (lineW, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
         juce::Path track;
         track.addCentredArc (cx, cy, arcR, arcR, 0.0f, startAngle, endAngle, true);
-        g.setColour (line);
-        g.strokePath (track, { lineW, juce::PathStrokeType::curved, juce::PathStrokeType::rounded });
+        g.setColour (panelHi.brighter (0.04f));
+        g.strokePath (track, stroke);
 
-        const bool bipolar = (bool) s.getProperties().getWithDefault ("bipolar", false);
-        const juce::Colour col = s.getProperties().contains ("accent") ? accent2 : gold;
+        const bool bipolar = (bool) props.getWithDefault ("bipolar", false);
         const float from = bipolar ? (startAngle + endAngle) * 0.5f : startAngle;
         if (std::abs (angle - from) > 0.001f)
         {
             juce::Path val;
             val.addCentredArc (cx, cy, arcR, arcR, 0.0f, std::min (from, angle), std::max (from, angle), true);
-            if (on)
-            {
-                g.setColour (col.withAlpha (0.18f));
-                g.strokePath (val, { lineW * 2.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded });
-            }
-            g.setColour (on ? col : goldDim.withAlpha (0.5f));
-            g.strokePath (val, { lineW, juce::PathStrokeType::curved, juce::PathStrokeType::rounded });
+            g.setColour (on ? col : line);
+            g.strokePath (val, stroke);
         }
-
-        const float kr = r - lineW - 4.0f;
-        g.setColour (knobBody);
+        const float kr = r - lineW - 3.0f;
+        g.setColour (s.isMouseOverOrDragging() && on ? knobBody.brighter (0.12f) : knobBody);
         g.fillEllipse (cx - kr, cy - kr, kr * 2.0f, kr * 2.0f);
-        g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.07f), cx, cy - kr,
-                                                 juce::Colours::transparentWhite, cx, cy + kr * 0.4f, false));
-        g.fillEllipse (cx - kr, cy - kr, kr * 2.0f, kr * 2.0f);
-
-        juce::Path ptr;
-        const float pw = std::max (2.0f, kr * 0.13f);
-        ptr.addRoundedRectangle (-pw * 0.5f, -kr + 3.0f, pw, kr * 0.42f, pw * 0.5f);
-        g.setColour (on ? cream : creamDim.withAlpha (0.5f));
-        g.fillPath (ptr, juce::AffineTransform::rotation (angle).translated (cx, cy));
+        const float pr = juce::jmax (1.9f, kr * 0.14f), pd = kr - pr - juce::jmax (2.0f, kr * 0.16f);
+        g.setColour (on ? cream : creamDim.withAlpha (0.4f));
+        g.fillEllipse (cx + std::sin (angle) * pd - pr, cy - std::cos (angle) * pd - pr, pr * 2.0f, pr * 2.0f);
     }
 
     // Wertanzeige unter den Reglern: ohne Kasten, gleiche Schrift
     juce::Label* createSliderTextBox (juce::Slider& s) override
     {
         auto* l = LookAndFeel_V4::createSliderTextBox (s);
-        l->setFont (K54Fonts::make (K54Fonts::syncopate(), 9.0f, 0.04f));
+        l->setFont (K54Fonts::text (12.5f));
         l->setColour (juce::Label::textColourId, K54Colours::creamDim);
         l->setColour (juce::Label::outlineColourId, juce::Colours::transparentBlack);
         l->setColour (juce::Label::backgroundColourId, juce::Colours::transparentBlack);
@@ -242,7 +233,7 @@ public:
         using namespace K54Colours;
         auto r = juce::Rectangle<float> ((float) x, (float) y, (float) w, (float) h).reduced (0.5f, 3.0f);
         g.setColour (panelHi);
-        g.fillRoundedRectangle (r, 4.0f);
+        g.fillRoundedRectangle (r, 6.0f);
         const float mid = r.getCentreX();
         const float pos = juce::jlimit (r.getX(), r.getRight(), sliderPos);
         auto fill = juce::Rectangle<float> (std::min (mid, pos), r.getY(), std::abs (pos - mid), r.getHeight());
@@ -257,28 +248,26 @@ public:
         using namespace K54Colours;
         auto r = juce::Rectangle<float> (0, 0, (float) w, (float) h).reduced (0.5f);
         g.setColour (box.findColour (juce::ComboBox::backgroundColourId));
-        g.fillRoundedRectangle (r, 4.0f);
-        g.setColour (box.hasKeyboardFocus (false) ? goldDim : line);
-        g.drawRoundedRectangle (r, 4.0f, 1.0f);
+        g.fillRoundedRectangle (r, 7.0f);
+        if (box.isMouseOver (true)) { g.setColour (line); g.drawRoundedRectangle (r, 7.0f, 1.0f); }
 
         juce::Path arrow;
-        const float ax = (float) w - 12.0f, ay = (float) h * 0.5f;
-        arrow.addTriangle (ax - 4.0f, ay - 2.0f, ax + 4.0f, ay - 2.0f, ax, ay + 3.0f);
-        g.setColour (gold);
-        g.fillPath (arrow);
+        const float ax = (float) w - 13.0f, ay = (float) h * 0.5f;
+        arrow.startNewSubPath (ax - 4.0f, ay - 2.0f); arrow.lineTo (ax, ay + 2.2f); arrow.lineTo (ax + 4.0f, ay - 2.0f);
+        g.setColour (box.isEnabled() ? creamDim : line);
+        g.strokePath (arrow, { 1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded });
     }
 
-    juce::Font getComboBoxFont (juce::ComboBox&) override   { return K54Fonts::make (K54Fonts::syncopate(), 9.5f, 0.02f); }
-    juce::Font getPopupMenuFont() override                   { return K54Fonts::make (K54Fonts::syncopate(), 11.0f, 0.02f); }
+    juce::Font getComboBoxFont (juce::ComboBox&) override   { return K54Fonts::text (13.5f); }
+    juce::Font getPopupMenuFont() override                   { return K54Fonts::text (15.0f); }
     juce::Font getLabelFont (juce::Label& l) override        { return l.getFont(); }
     juce::Font getTextButtonFont (juce::TextButton& b, int) override
     {
-        // einzelne Knoepfe koennen eine eigene Schriftgroesse haben (Property "fontSize")
         const float size = b.getProperties().contains ("fontSize") ? (float) b.getProperties()["fontSize"] : 10.0f;
-        return K54Fonts::make (K54Fonts::syncopateBold(), size, size > 12.0f ? 0.0f : (size < 9.5f ? 0.04f : 0.12f));
+        return K54Fonts::text (size > 12.0f ? size * 1.15f : (size < 9.5f ? 12.5f : 13.5f), true);
     }
-    juce::Font getAlertWindowMessageFont() override          { return K54Fonts::make (K54Fonts::syncopate(), 12.0f); }
-    juce::Font getAlertWindowTitleFont() override            { return K54Fonts::make (K54Fonts::syncopateBold(), 14.0f, 0.1f); }
+    juce::Font getAlertWindowMessageFont() override          { return K54Fonts::text (15.0f); }
+    juce::Font getAlertWindowTitleFont() override            { return K54Fonts::text (18.0f, true); }
 
     void positionComboBoxText (juce::ComboBox& box, juce::Label& label) override
     {
@@ -291,16 +280,24 @@ public:
         using namespace K54Colours;
         auto r = b.getLocalBounds().toFloat().reduced (0.5f);
         const bool on = b.getToggleState();
-        g.setColour (! b.isEnabled() ? panel : (on || down ? (on ? gold : goldDim) : (over ? juce::Colour (0xff26262A) : panelHi)));
-        g.fillRoundedRectangle (r, 4.0f);
-        g.setColour (on ? gold : (over ? goldDim : line));
-        g.drawRoundedRectangle (r, 4.0f, 1.0f);
+        if ((bool) b.getProperties().getWithDefault ("tab", false))           // Reiter: Text mit Strich darunter
+        {
+            if (on || over)
+            {
+                g.setColour (on ? gold : line);
+                g.fillRoundedRectangle (r.getX() + 8.0f, r.getBottom() - 3.0f, r.getWidth() - 16.0f, 3.0f, 1.5f);
+            }
+            return;
+        }
+        g.setColour (! b.isEnabled() ? panelHi.withAlpha (0.45f) : (on ? gold : (down ? line : (over ? panelHi.brighter (0.1f) : panelHi))));
+        g.fillRoundedRectangle (r, 7.0f);
     }
 
     void drawButtonText (juce::Graphics& g, juce::TextButton& b, bool, bool) override
     {
         g.setFont (getTextButtonFont (b, b.getHeight()));
         auto col = b.findColour (b.getToggleState() ? juce::TextButton::textColourOnId : juce::TextButton::textColourOffId);
+        if ((bool) b.getProperties().getWithDefault ("tab", false)) col = b.getToggleState() ? K54Colours::cream : K54Colours::creamDim;
         g.setColour (b.isEnabled() ? col : col.withAlpha (0.35f));
         g.drawFittedText (b.getButtonText(), b.getLocalBounds().reduced (4, 2), juce::Justification::centred, 1, 0.8f);
     }

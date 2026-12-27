@@ -1,9 +1,15 @@
-# K-54 S · Keller54 · by Frank E.
+# K-54 Synth · Keller54 · by Frank E.
 
-Synthesizer-Plugin (AU / VST3 / App) – Analog (Ladder) · Wavetable · Sample.
+Synthesizer-Plugin (AU / VST3 / App): Analog, Wavetable, Sample, echte Instrumente, Keys und Orgeln.
+Bis 1.6 hieß es „K-54 S“. Kennungen (Bundle, AU-Code) und Datenordner heißen weiter so, damit Projekte und Presets erhalten bleiben.
+
+## Echte Instrumente
+`Resources/bundle/Instrumente/instrumente.k54bank`, gebaut mit `Tools/build_bank.py` aus Salamander Grand Piano V3 (A. Holm, CC BY 3.0)
+und VSCO 2 CE (CC0). Mac: liegt im Bundle unter Contents/Resources, Windows/Linux: im Programm eingebettet.
+Lautheit der Werks-Presets angleichen: `K55Test <out> trim Source/PresetTrim.h`. Screenshots: `K55Test <out> shots`.
 
 ## Bauen (Mac)
-Doppelklick auf **"K-54 S Installer bauen.command"** → erzeugt `K-54 S-<Version>-Installer.dmg`.
+Doppelklick auf **"K-54 Synth Installer bauen.command"** → erzeugt `K-54 Synth-<Version>-Installer.dmg`.
 (Beim ersten Mal lädt CMake/JUCE automatisch, 5–10 Minuten.)
 
 ## Funktionen
@@ -28,6 +34,6 @@ Doppelklick auf **"K-54 S Installer bauen.command"** → erzeugt `K-54 S-<Versio
 
 ## GitHub (Windows + Mac automatisch)
 Dieser Ordner liegt im Repo `mfranke76/K54` unter `K54S/`. Jede Änderung hier startet
-„Actions › K-54 S bauen“ → `K-54-S-<Version>-Setup.exe` (Windows) und
-`K-54-S-<Version>-Installer.dmg` (Mac), auch als Release `k54s-v<Version>`.
+„Actions › K-54 Synth bauen“ → `K-54-Synth-<Version>-Setup.exe` (Windows) und
+`K-54-Synth-<Version>-Installer.dmg` (Mac), auch als Release `k54s-v<Version>`.
 Neue Version: in `CMakeLists.txt` die Zeile `project(K55 VERSION …)` hochzählen.

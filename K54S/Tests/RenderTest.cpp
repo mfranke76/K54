@@ -1,6 +1,6 @@
 #include <set>
 #include <map>
-// Offline-Test K-54 S: spielt jedes Werks-Preset an, prueft auf Stille/Uebersteuerung/NaN,
+// Offline-Test K-54 Synth: spielt jedes Werks-Preset an, prueft auf Stille/Uebersteuerung/NaN,
 // testet Sample (laden, Loop, One-Shot, Aufnahme), eigene Wavetable, Preset-Speichern,
 // und schreibt WAV-Beispiele + Screenshots der Oberflaeche.
 #include <juce_audio_utils/juce_audio_utils.h>
@@ -118,6 +118,39 @@ static double estimateHz (const juce::AudioBuffer<float>& b, int from, int len, 
     return sr / (bestLag + d);
 }
 
+static void shots20 (K55Processor& proc, const juce::File& outDir)
+{
+    auto prog = [&] (const char* n) { for (int i = 0; i < proc.getNumPrograms(); ++i) if (proc.getProgramName (i) == n) proc.setCurrentProgram (i); };
+    auto play = [&] (std::vector<int> notes)
+    {
+        return [&proc, notes] (juce::Component&)
+        {
+            juce::AudioBuffer<float> b (2, 512);
+            for (int k = 0; k < 90; ++k)
+            {
+                juce::MidiBuffer m; b.clear();
+                if (k == 0) for (int n : notes) m.addEvent (juce::MidiMessage::noteOn (1, n, 0.85f), 0);
+                proc.processBlock (b, m);
+                if (k % 6 == 0) juce::MessageManager::getInstance()->runDispatchLoopUntil (45);
+            }
+        };
+    };
+    proc.prepareToPlay (44100, 512);
+    prog ("Konzertfluegel");
+    shot (proc, 6, outDir.getChildFile ("page_6.png"), play ({ 36, 48, 55, 64, 72, 79 }));
+    proc.prepareToPlay (44100, 512);
+    shot (proc, 7, outDir.getChildFile ("page_7.png"), play ({ 36, 48, 55, 64, 72, 79 }));
+    prog ("Weiter Himmel"); proc.prepareToPlay (44100, 512);
+    shot (proc, 0, outDir.getChildFile ("page_0.png"), play ({ 36, 48, 55, 64, 72, 79 }));
+    for (int i : { 1, 3, 4 }) shot (proc, i, outDir.getChildFile ("page_" + juce::String (i) + ".png"));
+    prog ("Gospel Leslie"); shot (proc, 5, outDir.getChildFile ("page_5.png"));
+    juce::AudioBuffer<float> smp (1, 66150);
+    for (int i = 0; i < smp.getNumSamples(); ++i) { double v = 0; for (int h = 1; h < 9; ++h) v += std::sin (0.0349 * h * i) / h * std::exp (-0.00002 * h * i); smp.setSample (0, i, (float) (0.35 * v)); }
+    juce::AudioBuffer<float> st (2, smp.getNumSamples()); st.copyFrom (0, 0, smp, 0, 0, smp.getNumSamples()); st.copyFrom (1, 0, smp, 0, 0, smp.getNumSamples());
+    auto f = outDir.getChildFile ("Mein Klang.wav"); writeWav (f, st, 44100); juce::String e; proc.importSample (f, e);
+    shot (proc, 2, outDir.getChildFile ("page_2.png"));
+}
+
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
@@ -179,11 +212,195 @@ int main (int argc, char** argv)
         return 0;
     }
     {
-        juce::SharedResourcePointer<PianoSet> pn;
+        juce::SharedResourcePointer<RealBank> pn;
         const auto t0 = juce::Time::getMillisecondCounter();
-        const bool ok = pn->waitUntilReady (30000);
+        const bool ok = pn->waitFor (RealInst::bGrand, 60000);
         std::printf ("Fluegel-Samples geladen: %s (%u ms)\n", ok ? "ja" : "NEIN", juce::Time::getMillisecondCounter() - t0);
         allOk &= ok;
+        for (int b = 0; b < RealInst::numBanks; ++b) allOk &= pn->waitFor (b, 60000);
+        std::printf ("%s alle Instrumente geladen (%u ms)\n", allOk ? "OK  " : "FAIL", juce::Time::getMillisecondCounter() - t0);
+    }
+    if (argc > 2 && juce::String (argv[2]) == "trim")      // schreibt Source/PresetTrim.h neu (Pfad als 3. Argument)
+    {
+        juce::String t = "#pragma once\n#include <juce_core/juce_core.h>\n#include <map>\n// Erzeugt mit: K55Test <out> trim <PresetTrim.h>  (Ziel: -18 dB RMS, Spitze hoechstens -2 dB)\n"
+                         "inline float presetTrimFor (const char* name)\n{\n    static const std::map<juce::String, float> t {\n";
+        for (int i = 1; i < proc.getNumPrograms(); ++i)
+        {
+            if (juce::String (getFactoryPresets()[(size_t) i].category) == "Sample") continue;
+            proc.setCurrentProgram (i); proc.presetTrim = 0.0f; setP (proc, ParamID::outGain, -24.0f); proc.prepareToPlay (sr, block);
+            std::vector<Ev> ev;
+            const bool poly = juce::roundToInt (proc.apvts.getRawParameterValue ("voiceMode")->load()) == 2;
+            const int base = proc.getProgramName (i).contains ("Glocken") ? 84 : 48;
+            if (poly) for (int n : { 0, 7, 12, 16 }) { ev.push_back ({ at (0.05), base + n, true, 0.85f }); ev.push_back ({ at (1.8), base + n, false, 0 }); }
+            else for (int k = 0; k < 6; ++k) { const int l[] { 0, 12, 7, 10, 12, 3 }; ev.push_back ({ at (0.05 + k * 0.28), 36 + l[k], true, 0.9f }); ev.push_back ({ at (0.29 + k * 0.28), 36 + l[k], false, 0 }); }
+            auto o = render (proc, sr, block, 2.0, ev);
+            const float pk = juce::Decibels::gainToDecibels (o.getMagnitude (0, o.getNumSamples())) + 24.0f;
+            const float r = juce::Decibels::gainToDecibels (0.5f * (o.getRMSLevel (0, at (0.05), at (1.7)) + o.getRMSLevel (1, at (0.05), at (1.7)))) + 24.0f;
+            const float trim = juce::jlimit (-16.0f, 8.0f, juce::jmin (-18.0f - r, -2.0f - pk));
+            t << "        { \"" << proc.getProgramName (i) << "\", " << juce::String (trim, 1) << "f },\n";
+            std::printf ("%-40s Spitze %6.1f  RMS %6.1f  -> %5.1f dB\n", proc.getProgramName (i).toRawUTF8(), pk, r, trim);
+        }
+        setP (proc, ParamID::outGain, 0.0f);
+        t << "    };\n    const auto it = t.find (name);\n    return it != t.end() ? it->second : 0.0f;\n}\n";
+        juce::File (juce::String (argv[3])).replaceWithText (t, false, false, "\n");
+        return 0;
+    }
+    if (argc > 2 && juce::String (argv[2]) == "shots") { shots20 (proc, outDir); return 0; }
+
+    // ---------------------------------------------------------------- 2.0: echte Instrumente, Filter, Huellkurven, Hall, Grundton-Erkennung
+    //      K55Test <out> real   (schneller Lauf: nur diese Tests)
+    if (! (argc > 2 && (juce::String (argv[2]) == "learn" || juce::String (argv[2]) == "keys")))
+    {
+        const bool only = argc > 2 && juce::String (argv[2]) == "real";
+        auto rms = [] (const juce::AudioBuffer<float>& b, int from, int n) { return juce::Decibels::gainToDecibels (0.5f * (b.getRMSLevel (0, from, n) + b.getRMSLevel (1, from, n)), -120.0f); };
+        auto expect = [&] (bool ok, const juce::String& t) { std::printf ("%s %s\n", ok ? "OK  " : "FAIL", t.toRawUTF8()); allOk &= ok; };
+        auto onlyReal = [&] (int inst)
+        {
+            proc.setCurrentProgram (0);
+            setP (proc, ParamID::synthOn, 0); setP (proc, ParamID::realOn, 1); setP (proc, ParamID::realInst, (float) inst); setP (proc, ParamID::realLevel, -3.0f);
+            proc.prepareToPlay (sr, block);
+        };
+        const auto& insts = RealInst::list();
+        for (int i = 0; i < (int) insts.size(); ++i)
+        {
+            onlyReal (i);
+            float lo = 100, hi = -100, worst = 0; juce::String lv;
+            for (int n = juce::jmax (insts[(size_t) i].lo + 5, 36); n <= insts[(size_t) i].hi - 6; n += 7)
+            {
+                proc.prepareToPlay (sr, block);
+                auto o = render (proc, sr, block, 1.4, { { 0, n, true, 0.8f }, { at (1.1), n, false, 0 } });
+                const float r = juce::Decibels::gainToDecibels (o.getMagnitude (0, at (0.7)));
+                lo = juce::jmin (lo, r); hi = juce::jmax (hi, r);
+                lv << " " << n << ":" << juce::String (juce::roundToInt (r));
+                const double f = 440.0 * std::exp2 ((n - 69) / 12.0);
+                if (n >= 48 && n <= 84 && i != RealInst::iGlock)
+                {
+                    double hz = estimateHz (o, at (0.2), at (0.08), sr);
+                    double c = hz > 0 ? 12.0 * std::log2 (hz / f) : 99;
+                    c = c - 12.0 * std::round (c / 12.0);                           // Oktavfehler der Messung ignorieren
+                    if (std::abs (c) > std::abs (worst)) worst = (float) c;
+                }
+            }
+            expect (hi < 0.0f && lo > -34.0f && std::abs (worst) < 0.45f, "Instrument " + juce::String (i) + " " + RealInst::nameOf (i) + "  Verstimmung max " + juce::String (worst, 2) + " HT, Spitzen" + lv);
+            if (only)
+            {
+                proc.prepareToPlay (sr, block);
+                std::vector<Ev> ev; int k = 0;
+                const int base = insts[(size_t) i].lo > 60 ? 84 : (insts[(size_t) i].hi < 70 ? 40 : 60);
+                for (int n : { 0, 4, 7, 12, 7, 4 }) { ev.push_back ({ at (0.4 * k), base + n, true, 0.5f + 0.08f * k }); ev.push_back ({ at (0.4 * k + 0.45), base + n, false, 0 }); ++k; }
+                writeWav (outDir.getChildFile ("real_" + juce::String (i).paddedLeft ('0', 2) + ".wav"), render (proc, sr, block, 4.0, ev), sr);
+            }
+            if (insts[(size_t) i].sustained)
+            {
+                proc.prepareToPlay (sr, block);
+                const int n = juce::jlimit (insts[(size_t) i].lo, insts[(size_t) i].hi, 62);
+                auto o = render (proc, sr, block, 12.0, { { 0, n, true, 0.8f } });
+                float a = 100, b = -100;
+                for (double t = 1.0; t < 11.5; t += 0.25) { const float r = rms (o, at (t), at (0.25)); a = juce::jmin (a, r); b = juce::jmax (b, r); }
+                expect (b - a < 9.0f, "   12 s gehalten: Pegelschwankung " + juce::String (b - a, 1) + " dB");
+            }
+        }
+        {
+            onlyReal (0);
+            float last = -200; bool mono = true; juce::String t;
+            for (float v = 0.1f; v <= 1.0f; v += 0.1f)
+            {
+                proc.prepareToPlay (sr, block);
+                auto o = render (proc, sr, block, 0.6, { { 0, 60, true, v } });
+                const float r = juce::Decibels::gainToDecibels (o.getMagnitude (0, at (0.5)));
+                t << " " << juce::String (r, 1); mono &= r > last - 0.6f; last = r;
+            }
+            expect (mono, "Fluegel Anschlag 10..100 %:" + t);
+            // Loslassen daempft, mit Pedal klingt es weiter
+            auto held = [&] (bool ped)
+            {
+                proc.prepareToPlay (sr, block);
+                juce::AudioBuffer<float> b (2, block); float r = 0;
+                for (int p2 = 0; p2 < at (2.0); p2 += block)
+                {
+                    juce::MidiBuffer m; b.clear();
+                    if (p2 == 0) { if (ped) m.addEvent (juce::MidiMessage::controllerEvent (1, 64, 127), 0); m.addEvent (juce::MidiMessage::noteOn (1, 48, 0.8f), 0); }
+                    if (p2 / block == at (0.5) / block) m.addEvent (juce::MidiMessage::noteOff (1, 48), 0);
+                    proc.processBlock (b, m);
+                    if (p2 > at (1.6)) r = juce::jmax (r, b.getMagnitude (0, block));
+                }
+                juce::MidiBuffer m; m.addEvent (juce::MidiMessage::controllerEvent (1, 64, 0), 0); b.clear(); proc.processBlock (b, m);
+                return juce::Decibels::gainToDecibels (r);
+            };
+            const float with = held (true), without = held (false);
+            expect (with > -40.0f && without < with - 20.0f, "Pedal: mit " + juce::String (with, 1) + " dB, ohne " + juce::String (without, 1) + " dB");
+        }
+        // Filter: jedes Modell x Typ, Resonanz voll auf, Drive voll auf -> stabil, vergleichbar laut
+        for (int m = 0; m < 5; ++m)
+        {
+            juce::String t; bool ok = true;
+            for (int ty = 0; ty < 4; ++ty)
+                for (float res : { 0.1f, 1.0f })
+                {
+                    proc.setCurrentProgram (0);
+                    setP (proc, ParamID::fltModel, (float) m); setP (proc, ParamID::fltType, (float) ty); setP (proc, ParamID::resonance, res);
+                    setP (proc, ParamID::drive, res > 0.5f ? 1.0f : 0.2f); setP (proc, ParamID::cutoff, 900); setP (proc, ParamID::envAmount, 0.5f);
+                    proc.prepareToPlay (sr, block);
+                    auto o = render (proc, sr, block, 1.0, { { 0, 36, true, 1.0f }, { 0, 55, true, 1.0f }, { at (0.6), 36, false, 0 } });
+                    const float pk = o.getMagnitude (0, o.getNumSamples()), r = rms (o, at (0.1), at (0.5));
+                    ok &= std::isfinite (pk) && pk <= 1.0f && r > -45.0f;
+                    t << " " << juce::String (juce::roundToInt (r));
+                }
+            expect (ok, "Filter " + ParamChoices::filterModels[m] + ": RMS je Typ (Reso 10/100 %)" + t);
+        }
+        // Resonanzfrequenz liegt auf dem Cutoff
+        for (int m = 0; m < 5; ++m)
+        {
+            proc.setCurrentProgram (0);
+            setP (proc, ParamID::fltModel, (float) m); setP (proc, ParamID::resonance, 1.0f); setP (proc, ParamID::cutoff, 1000); setP (proc, ParamID::envAmount, 0); setP (proc, ParamID::keyTrack, 0); setP (proc, ParamID::voiceVar, 0);
+            setP (proc, ParamID::osc1Level, 0.0f); setP (proc, ParamID::osc2Level, 0); setP (proc, ParamID::noiseLevel, 0.05f); setP (proc, ParamID::drive, 0);
+            proc.prepareToPlay (sr, block);
+            auto o = render (proc, sr, block, 1.0, { { 0, 60, true, 1.0f } });
+            double best = 0, bf = 0;
+            for (double f = 300; f < 3000; f *= 1.02)
+            {
+                double a = 0, b = 0;
+                for (int i = 0; i < at (0.4); ++i) { const double ph = 2 * juce::MathConstants<double>::pi * f * i / sr, w = 0.5 - 0.5 * std::cos (2 * juce::MathConstants<double>::pi * i / at (0.4)); a += w * o.getSample (0, at (0.4) + i) * std::cos (ph); b += w * o.getSample (0, at (0.4) + i) * std::sin (ph); }
+                if (a * a + b * b > best) { best = a * a + b * b; bf = f; }
+            }
+            expect (bf > 750 && bf < 1300, "Filter " + ParamChoices::filterModels[m] + ": Resonanz bei " + juce::String (bf, 0) + " Hz (Cutoff 1000)");
+        }
+        // Hall: Energie und Nachhallzeit gegen den alten Hall
+        {
+            juce::Reverb old; old.setSampleRate (sr); StudioReverb neu; neu.prepare (sr);
+            for (float sz : { 0.2f, 0.5f, 0.8f, 1.0f })
+            {
+                juce::Reverb::Parameters rp; rp.roomSize = 0.45f + sz * 0.53f; rp.damping = 0.1f + 0.4f * 0.8f; rp.wetLevel = 0.55f; rp.dryLevel = 0; rp.width = 1; old.setParameters (rp); old.reset();
+                neu.set (sz, 0.4f); neu.reset();
+                juce::AudioBuffer<float> a (2, at (10.0)), b (2, at (10.0)); a.clear();
+                juce::Random rnd (5); for (int i = 0; i < at (1.0); ++i) { const float x = (rnd.nextFloat() - 0.5f) * 0.4f; a.setSample (0, i, x); a.setSample (1, i, x); }
+                b.makeCopyOf (a);
+                old.processStereo (a.getWritePointer (0), a.getWritePointer (1), a.getNumSamples()); neu.process (b.getWritePointer (0), b.getWritePointer (1), b.getNumSamples());
+                auto rt = [&] (const juce::AudioBuffer<float>& q) { const float ref2 = rms (q, at (1.0), at (0.05)); for (double t = 1.0; t < 9.9; t += 0.05) if (rms (q, at (t), at (0.05)) < ref2 - 40) return (t - 1.0) * 1.5; return 13.0; };
+                expect (rms (b, at (3.0), 1000) < rms (b, at (0.5), 1000), "Hall Groesse " + juce::String (sz, 1) + ": alt " + juce::String (rms (a, at (0.6), at (0.4)), 1) + " dB / " + juce::String (rt (a), 1) + " s, neu " + juce::String (rms (b, at (0.6), at (0.4)), 1) + " dB / " + juce::String (rt (b), 1) + " s");
+            }
+        }
+        // Grundton-Erkennung
+        {
+            for (int n : { 33, 45, 57, 64, 76 })
+            {
+                juce::AudioBuffer<float> b (1, at (1.0)); const double f = 440.0 * std::exp2 ((n - 69) / 12.0);
+                for (int i = 0; i < b.getNumSamples(); ++i) { double v = 0; for (int h = 1; h < 12; ++h) v += std::sin (2 * juce::MathConstants<double>::pi * f * h * i / sr) / h; b.setSample (0, i, (float) (0.3 * v * std::exp (-2.0 * i / sr))); }
+                const double got = K55Processor::detectNote (b, sr);
+                expect (std::abs (got - n) < 0.3, "Grundton erkennen: Note " + juce::String (n) + " -> " + juce::String (got, 2));
+            }
+            juce::AudioBuffer<float> b (1, at (1.0)); juce::Random rnd (3); for (int i = 0; i < b.getNumSamples(); ++i) b.setSample (0, i, rnd.nextFloat() - 0.5f);
+            expect (K55Processor::detectNote (b, sr) < 0, "Rauschen hat keinen Grundton");
+        }
+        // Rechenzeit
+        {
+            onlyReal (0);
+            std::vector<Ev> ev; for (int k = 0; k < 30; ++k) ev.push_back ({ at (0.05 * k), 36 + k * 2, true, 0.8f });
+            const auto t0 = juce::Time::getMillisecondCounterHiRes(); render (proc, sr, block, 4.0, ev);
+            const double pc = (juce::Time::getMillisecondCounterHiRes() - t0) / 40.0;
+            expect (pc < 60.0, "Fluegel mit 30 Stimmen: " + juce::String (pc, 1) + " % Echtzeit");
+        }
+        if (only) { std::printf (allOk ? "\nALLES OK\n" : "\nFEHLER\n"); return allOk ? 0 : 1; }
     }
 
     // ---------------------------------------------------------------- Automation + MIDI-Learn

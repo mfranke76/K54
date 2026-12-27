@@ -1,4 +1,4 @@
-# K-54 S automatisch fuer Windows und macOS bauen.
+# K-54 Synth (Ordner K54S, bis 1.6 "K-54 S") automatisch fuer Windows und macOS bauen.
 # Start: bei jedem Push auf "main", der etwas im Ordner K54S/ aendert, oder per Hand
 #        (Actions > K-54 S bauen > Run workflow).
 # Ergebnis: unter Actions > Lauf > "Artifacts":  K-54-S-Windows (Setup.exe)  und  K-54-S-macOS (DMG)
@@ -51,14 +51,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
-          name: K-54-S-Windows
+          name: K-54-Synth-Windows
           path: K54S/dist/*.exe
       - name: Release
         if: github.event_name == 'push' || inputs.release || inputs.draft
         uses: softprops/action-gh-release@v2
         with:
           tag_name: k54s-v${{ steps.ver.outputs.version }}${{ inputs.draft && '-test' || '' }}
-          name: K-54 S ${{ steps.ver.outputs.version }}${{ inputs.draft && ' (Test)' || '' }}
+          name: K-54 Synth ${{ steps.ver.outputs.version }}${{ inputs.draft && ' (Test)' || '' }}
           draft: ${{ inputs.draft == true }}
           target_commitish: ${{ github.sha }}
           body_path: K54S/RELEASE_NOTES.md
@@ -102,11 +102,20 @@ jobs:
           sed -i '' 's/^open -R.*$//' make-installer.sh
           ./make-installer.sh
           mkdir -p dist
-          for f in K-54\ S-*-Installer.dmg; do mv "$f" "dist/${f// /-}"; done
+          for f in K-54\ Synth-*-Installer.dmg; do mv "$f" "dist/${f// /-}"; done
           ls -la dist
+      - name: "Audio-Unit pruefen (auval)"
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R "build-installer/K55_artefacts/Release/AU/K-54 Synth.component" ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          sleep 3
+          auval -v aumu K5S1 Kl54 > /tmp/auval.log 2>&1 || true
+          tail -25 /tmp/auval.log
+          grep -q "AU VALIDATION SUCCEEDED" /tmp/auval.log
       - uses: actions/upload-artifact@v4
         with:
-          name: K-54-S-macOS
+          name: K-54-Synth-macOS
           path: K54S/dist/*.dmg
       - name: Version lesen
         id: ver
@@ -116,7 +125,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: k54s-v${{ steps.ver.outputs.version }}${{ inputs.draft && '-test' || '' }}
-          name: K-54 S ${{ steps.ver.outputs.version }}${{ inputs.draft && ' (Test)' || '' }}
+          name: K-54 Synth ${{ steps.ver.outputs.version }}${{ inputs.draft && ' (Test)' || '' }}
           draft: ${{ inputs.draft == true }}
           target_commitish: ${{ github.sha }}
           body_path: K54S/RELEASE_NOTES.md

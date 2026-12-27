@@ -5,7 +5,7 @@
 #include <vector>
 
 // ============================================================================
-//  K-54 S Harmonizer: macht aus jeder gespielten Taste einen passenden Akkord
+//  K-54 Synth Harmonizer: macht aus jeder gespielten Taste einen passenden Akkord
 //  (leitereigen in Tonart/Skala oder als fester Dur-/Moll-Akkord)
 // ============================================================================
 class Harmonizer

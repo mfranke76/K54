@@ -1,21 +1,21 @@
-K-54 S · Keller54 · by Frank E.
+K-54 Synth · Keller54 · by Frank E.
 ==============================
 
 INSTALLIEREN
 1. Logic Pro und Komplete Kontrol schließen.
-2. Doppelklick auf "K-54 S installieren.pkg" und den Schritten folgen
+2. Doppelklick auf "K-54 Synth installieren.pkg" und den Schritten folgen
    (am Ende wird dein Mac-Passwort abgefragt).
 
 Installiert werden:
-- Audio Unit:  /Library/Audio/Plug-Ins/Components/K-54 S.component
-- VST3:        /Library/Audio/Plug-Ins/VST3/K-54 S.vst3
-- App:         /Programme/K-54 S.app
+- Audio Unit:  /Library/Audio/Plug-Ins/Components/K-54 Synth.component
+- VST3:        /Library/Audio/Plug-Ins/VST3/K-54 Synth.vst3
+- App:         /Programme/K-54 Synth.app
 
 LOGIC PRO
-Neue Software-Instrument-Spur > AU-Instrumente > Keller54 > K-54 S
+Neue Software-Instrument-Spur > AU-Instrumente > Keller54 > K-54 Synth
 
 KOMPLETE KONTROL (A61)
-Preferences > Plug-ins > Rescan, dann K-54 S laden.
+Preferences > Plug-ins > Rescan, dann K-54 Synth laden.
 Reglerseite 1: Cutoff, Emphasis, Contour, Drive, Attack, Decay, Release, Glide.
 
 SAMPLES
@@ -49,15 +49,15 @@ Eigene Wavetables (z. B. Serum-Format, 2048 Samples pro Frame):
 Reiter SAMPLE > WT LADEN, danach Tabelle "USER".
 
 DEINSTALLIEREN
-Doppelklick auf "K-54 S deinstallieren.command".
+Doppelklick auf "K-54 Synth deinstallieren.command".
 
 ERSTES ÖFFNEN (nur einmal nötig)
-K-54 S ist kostenlos und nicht kostenpflichtig bei Apple registriert.
+K-54 Synth ist kostenlos und nicht kostenpflichtig bei Apple registriert.
 macOS fragt deshalb beim ersten Öffnen einmal nach:
-1. Doppelklick auf "K-54 S installieren.pkg" -> Meldung "... nicht geöffnet" -> "Fertig".
+1. Doppelklick auf "K-54 Synth installieren.pkg" -> Meldung "... nicht geöffnet" -> "Fertig".
 2. Apfel-Menü > Systemeinstellungen > Datenschutz & Sicherheit,
    ganz nach unten scrollen.
-3. Bei "K-54 S installieren.pkg wurde blockiert" auf "Trotzdem öffnen" klicken
+3. Bei "K-54 Synth installieren.pkg wurde blockiert" auf "Trotzdem öffnen" klicken
    und mit dem Mac-Passwort bestätigen.
    (macOS 14 oder älter: Ctrl-Klick auf die Datei > "Öffnen".)
 Danach starten Plug-in und App ohne weitere Meldung. Updates über den

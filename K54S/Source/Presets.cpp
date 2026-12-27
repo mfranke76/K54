@@ -1,4 +1,5 @@
 #include "Presets.h"
+#include "RealEngine.h"
 
 // Kurzschreibweise der Parameter-IDs
 #define CUT  "cutoff"
@@ -104,6 +105,25 @@
 #define TKF  "talkShift"
 #define TKR  "talkRate"
 
+// Ab 2.0
+#define FMD  "fltModel"
+#define EMD  "envModel"
+#define VAR  "voiceVar"
+#define RON  "realOn"
+#define RI   "realInst"
+#define RL   "realLevel"
+#define RO   "realOct"
+#define RB   "realBright"
+#define RDY  "realDyn"
+#define RA   "realAttack"
+#define RR   "realRelease"
+#define RRS  "realReso"
+#define RMC  "realMech"
+#define RW   "realWidth"
+enum { F_KLASSIK = 0, F_FETT, F_SAMT, F_ACID, F_BISS };
+enum { E_DIGITAL = 0, E_ANALOG };
+#define ANALOG(model, var) { FMD, model }, { EMD, E_ANALOG }, { VAR, var }
+#define REAL(inst) { SON, 0 }, { RON, 1 }, { RI, RealInst::inst }
 enum { CLAV = 0, TINE, TWHEEL, PIPE, FMP, FMBELL, FMBASS, HARP };
 enum { FX_OFF = 0, FX_PHASER, FX_TREM, FX_PAN, FX_CHORUS, FX_WAHENV, FX_WAHMW, FX_LESLIE };
 enum { KW_OFF = 0, KW_LESLIE, KW_SWELL, KW_VIB, KW_REG, KW_TONE };
@@ -124,45 +144,20 @@ const std::vector<FactoryPreset>& getFactoryPresets()
 {
     static const std::vector<FactoryPreset> presets
     {
-        { "Init", "Init", { { MODE, POLY } } },
+        { "Init", "Init", { { MODE, POLY }, ANALOG (F_FETT, 0.25f) } },
 
-        // ============================================================ PIANO (Konzertfluegel-Samples)
-#define PIANO_BASE { W1, PNO }, { O1, R8 }, { L1, 1.0f }, { L2, 0.0f }, { RES, 0.0f }, { ENV, 0.0f }, { DRV, 0.0f }, { DRF, 0.0f }, { KTR, 0.5f }, \
-                   { AA, 0.001f }, { AD, 10.0f }, { AS, 1.0f }, { AR, 0.45f }, { FTY, LP12 }, { MWV, 0.15f }, { MODE, POLY }
-        { "Konzertfluegel", "Piano", { PIANO_BASE,
-            { CUT, 2800 }, { M1S, S_VEL }, { M1D, D_CUT }, { M1A, 0.55f }, { VA, 0.75f }, { RVS, 0.3f }, { RVZ, 0.8f }, { VOL, 3.0f } } },
-
-        { "Klassik Pianissimo", "Piano", { PIANO_BASE,
-            { CUT, 1500 }, { M1S, S_VEL }, { M1D, D_CUT }, { M1A, 0.6f }, { VA, 0.85f }, { RVS, 0.38f }, { RVZ, 0.9f }, { RVD, 0.55f }, { AR, 0.6f }, { VOL, 5.0f } } },
-
-        { "Pop Piano Bright", "Piano", { PIANO_BASE,
-            { CUT, 20000 }, { DRV, 0.12f }, { HEAT, 0.12f }, { VA, 0.5f }, { CHM, 0.1f }, { RVS, 0.16f }, { RVZ, 0.55f }, { VOL, 2.0f } } },
-
-        { "Ballade Piano", "Piano", { PIANO_BASE,
-            { CUT, 4200 }, { M1S, S_VEL }, { M1D, D_CUT }, { M1A, 0.35f }, { VA, 0.7f }, { CHM, 0.15f }, { DLM, 0.1f }, { DLT, D_1_4 },
-            { RVS, 0.42f }, { RVZ, 0.92f }, { AR, 0.8f }, { VOL, 3.0f } } },
-
-        { "Grand Oktaven", "Piano", { PIANO_BASE,
-            { W2, PNO }, { O2, R4 }, { L2, 0.4f }, { CUT, 5000 }, { M1S, S_VEL }, { M1D, D_CUT }, { M1A, 0.4f }, { VA, 0.7f }, { RVS, 0.3f }, { VOL, 1.0f } } },
-
-        { "Honky Tonk", "Piano", { PIANO_BASE,
-            { CUT, 6000 }, { UNI, UNI2 }, { UDT, 0.14f }, { USP, 0.35f }, { VA, 0.6f }, { RVS, 0.15f }, { VOL, 2.0f } } },
-
-        { "Lo-Fi Felt Piano", "Piano", { PIANO_BASE,
-            { CUT, 850 }, { RES, 0.1f }, { M1S, S_VEL }, { M1D, D_CUT }, { M1A, 0.3f }, { DRF, 0.5f }, { LP, 0.035f }, { LR, 0.6f },
-            { NOI, 0.02f }, { VA, 0.6f }, { AR, 0.3f }, { RVS, 0.3f }, { HEAT, 0.2f }, { VOL, 6.0f } } },
-
-        { "Piano + Pad", "Piano", { PIANO_BASE,
-            { W2, SAW }, { O2, R8 }, { T2, 0.08f }, { L2, 0.0f }, { CUT, 3500 }, { M1S, S_VEL }, { M1D, D_CUT }, { M1A, 0.4f },
-            { MEA, 1.4f }, { MED, 1.0f }, { MES, 1.0f }, { MER, 1.5f }, { M2S, S_MENV }, { M2D, D_LV2 }, { M2A, 0.32f },
-            { CHM, 0.45f }, { RVS, 0.4f }, { AR, 1.2f }, { VOL, 0.0f } } },
-
-        { "Piano + Strings", "Piano", { PIANO_BASE,
-            { W2, SAW }, { O2, R8 }, { T2, 0.12f }, { W3, SAW }, { O3, R4 }, { T3, -0.1f }, { L2, 0.0f }, { L3, 0.0f },
-            { CUT, 4000 }, { M1S, S_VEL }, { M1D, D_CUT }, { M1A, 0.35f },
-            { MEA, 0.9f }, { MED, 1.0f }, { MES, 1.0f }, { MER, 1.4f }, { M2S, S_MENV }, { M2D, D_LV2 }, { M2A, 0.3f }, { M3S, S_MENV }, { M3D, D_LV3 }, { M3A, 0.15f },
-            { CHM, 0.5f }, { RVS, 0.42f }, { AR, 1.2f }, { VOL, -1.5f } } },
-#undef PIANO_BASE
+        // ============================================================ KLAVIER (echter Fluegel, 4 Anschlagstaerken)
+        { "Konzertfluegel", "Piano", { REAL (iGrand), { RVS, 0.26f }, { RVZ, 0.62f }, { RVD, 0.45f } } },
+        { "Klassik Pianissimo", "Piano", { REAL (iGrand), { RB, -0.3f }, { RDY, 0.75f }, { RRS, 0.6f }, { RL, 1.0f }, { RVS, 0.36f }, { RVZ, 0.75f }, { RVD, 0.6f } } },
+        { "Pop Piano Bright", "Piano", { REAL (iPop), { RB, 0.1f }, { RDY, 0.45f }, { RRS, 0.25f }, { RMC, 0.2f }, { RVS, 0.13f }, { RVZ, 0.42f } } },
+        { "Ballade Piano", "Piano", { REAL (iGrand), { RB, -0.12f }, { RRS, 0.6f }, { RR, 0.6f }, { CHM, 0.08f }, { DLM, 0.08f }, { DLT, D_1_4 }, { RVS, 0.42f }, { RVZ, 0.8f }, { RVD, 0.5f } } },
+        { "Grand Oktaven", "Piano", { REAL (iGrand), { SON, 1 }, { RB, 0.15f }, { RL, -5.0f }, { W1, PNO }, { O1, R4 }, { L1, 0.5f }, { L2, 0.0f }, { CUT, 16000 }, { RES, 0.0f }, { ENV, 0.0f }, { DRV, 0.0f }, { DRF, 0.0f },
+            { AA, 0.001f }, { AD, 10.0f }, { AS, 1.0f }, { AR, 0.3f }, { VA, 0.8f }, { FTY, LP12 }, { VOL, -8.0f }, { RVS, 0.25f }, { MODE, POLY } } },
+        { "Honky Tonk", "Piano", { REAL (iUpright), { RB, 0.35f }, { RMC, 0.6f }, { CHM, 0.4f }, { CHR, 0.1f }, { CHD, 0.35f }, { RVS, 0.12f }, { RVZ, 0.35f } } },
+        { "Lo-Fi Felt Piano", "Piano", { REAL (iFelt), { RMC, 0.85f }, { RRS, 0.5f }, { CHM, 0.18f }, { RVS, 0.24f }, { RVZ, 0.5f }, { RVD, 0.7f } } },
+        { "Piano + Pad", "Piano", { REAL (iGrand), { SON, 1 }, { W1, SAW }, { W2, SAW }, { T1, -0.06f }, { T2, 0.07f }, { L1, 0.4f }, { L2, 0.4f }, { CUT, 650 }, { RES, 0.1f }, { ENV, 0.25f }, { FA, 0.8f }, { FD, 2.0f }, { FS, 0.6f },
+            { AA, 0.7f }, { AD, 2.0f }, { AS, 0.8f }, { AR, 1.6f }, ANALOG (F_SAMT, 0.8f), { VOL, -13.0f }, { CHM, 0.4f }, { RVS, 0.4f }, { RVZ, 0.8f }, { MODE, POLY } } },
+        { "Piano + Strings", "Piano", { REAL (iPianoStrings), { RVS, 0.36f }, { RVZ, 0.75f } } },
 
         // ============================================================ E-PIANO & KEYS
         { "Tine E-Piano", "E-Piano & Keys", {
@@ -710,6 +705,67 @@ const std::vector<FactoryPreset>& getFactoryPresets()
         { "Sample durch Ladder", "Sample", {
             { W1, SMP }, { L1, 0.9f }, { W2, SAW }, { O2, R16 }, { L2, 0.35f }, { CUT, 1200 }, { RES, 0.35f }, { ENV, 0.45f },
             { FD, 0.6f }, { FS, 0.3f }, { AA, 0.003f }, { AS, 0.9f }, { AR, 0.4f }, { MODE, POLY } } },
+
+        // ============================================================ 2.0: normale Instrumente
+        { "Studio Fluegel trocken", "Piano", { REAL (iGrand), { RVS, 0.05f }, { RVZ, 0.25f }, { RRS, 0.3f } } },
+        { "Filz-Klavier nah", "Piano", { REAL (iFelt), { RMC, 1.0f }, { RB, 0.12f }, { RVS, 0.1f }, { RVZ, 0.4f } } },
+        { "Altes Klavier", "Piano", { REAL (iUpright), { RVS, 0.16f }, { RVZ, 0.42f } } },
+        { "Kino Klavier", "Piano", { REAL (iFelt), { RRS, 0.8f }, { RR, 0.75f }, { DLM, 0.18f }, { DLT, D_1_4 }, { DLF, 0.45f }, { RVS, 0.6f }, { RVZ, 0.92f }, { RVD, 0.55f } } },
+
+        { "Streicher Ensemble", "Streicher", { REAL (iStrings), { RVS, 0.32f }, { RVZ, 0.7f } } },
+        { "Streicher weich", "Streicher", { REAL (iStrings), { RA, 0.35f }, { RB, -0.35f }, { RR, 0.65f }, { RL, -1.0f }, { RVS, 0.45f }, { RVZ, 0.82f } } },
+        { "Pizzicato", "Streicher", { REAL (iPizz), { RVS, 0.3f }, { RVZ, 0.62f } } },
+        { "Violine Solo", "Streicher", { REAL (iViolin), { RVS, 0.34f }, { RVZ, 0.66f }, { MWV, 0.0f } } },
+        { "Celli", "Streicher", { REAL (iCello), { RVS, 0.3f }, { RVZ, 0.68f } } },
+        { "Orchester Tutti", "Streicher", { REAL (iOrchestra), { RVS, 0.42f }, { RVZ, 0.8f } } },
+        { "Streicher + Synth Pad", "Streicher", { REAL (iStrings), { SON, 1 }, { W1, SAW }, { W2, SAW }, { T1, -0.08f }, { T2, 0.08f }, { L1, 0.5f }, { L2, 0.5f }, { CUT, 1100 }, { RES, 0.05f }, { ENV, 0.1f }, { AA, 0.5f }, { AS, 0.9f }, { AR, 1.1f },
+            ANALOG (F_SAMT, 0.9f), { VOL, -12.0f }, { CHM, 0.5f }, { RVS, 0.4f }, { RVZ, 0.8f }, { MODE, POLY } } },
+
+        { "Floete", "Blaeser & Holz", { REAL (iFlute), { RVS, 0.32f }, { RVZ, 0.66f } } },
+        { "Klarinette", "Blaeser & Holz", { REAL (iClarinet), { RVS, 0.28f }, { RVZ, 0.62f } } },
+        { "Oboe", "Blaeser & Holz", { REAL (iOboe), { RVS, 0.3f }, { RVZ, 0.64f } } },
+        { "Trompete", "Blaeser & Holz", { REAL (iTrumpet), { RVS, 0.24f }, { RVZ, 0.55f } } },
+        { "Waldhorn", "Blaeser & Holz", { REAL (iHorn), { RVS, 0.4f }, { RVZ, 0.76f } } },
+        { "Posaune", "Blaeser & Holz", { REAL (iTrombone), { RVS, 0.24f }, { RVZ, 0.55f } } },
+        { "Blaesersatz", "Blaeser & Holz", { REAL (iBrass), { RB, 0.15f }, { RVS, 0.18f }, { RVZ, 0.42f } } },
+
+        { "Harfe", "Zupf & Mallet", { REAL (iHarp), { RVS, 0.32f }, { RVZ, 0.68f } } },
+        { "Marimba", "Zupf & Mallet", { REAL (iMarimba), { RVS, 0.2f }, { RVZ, 0.5f } } },
+        { "Glockenspiel", "Zupf & Mallet", { REAL (iGlock), { RVS, 0.3f }, { RVZ, 0.65f } } },
+        { "Kontrabass gezupft", "Bass", { REAL (iBass), { RL, 0.0f }, { RVS, 0.05f }, { RVZ, 0.3f } } },
+
+        // ============================================================ 2.0: Analog mit neuen Filtern und Huellkurven
+        { "Fett 54", "Bass", { { W1, SAW }, { O1, R16 }, { W2, SAW }, { O2, R16 }, { T2, 0.06f }, { W3, SQR }, { O3, R32 }, { L1, 0.8f }, { L2, 0.7f }, { L3, 0.6f }, { CUT, 210 }, { RES, 0.28f }, { ENV, 0.5f }, { FD, 0.35f }, { FS, 0.12f }, { FR, 0.2f },
+            { AA, 0.001f }, { AD, 0.6f }, { AS, 0.75f }, { AR, 0.12f }, { DRV, 0.45f }, { KTR, 0.3f }, ANALOG (F_FETT, 0.2f), { MODE, MONO }, { VOL, -5.0f } } },
+        { "Gummi Bass", "Bass", { { W1, SQR }, { O1, R16 }, { L1, 0.9f }, { L2, 0.0f }, { SUB, 0.5f }, { CUT, 150 }, { RES, 0.42f }, { ENV, 0.62f }, { FD, 0.22f }, { FS, 0.0f }, { AA, 0.001f }, { AD, 0.4f }, { AS, 0.6f }, { AR, 0.1f },
+            { DRV, 0.3f }, ANALOG (F_SAMT, 0.2f), { MODE, LEGATO }, { GLD, 0.05f }, { VOL, -3.0f } } },
+        { "Acid Keller", "Bass", { { W1, SAW }, { O1, R16 }, { L1, 0.95f }, { L2, 0.0f }, { CUT, 230 }, { RES, 0.82f }, { ENV, 0.55f }, { FD, 0.28f }, { FS, 0.0f }, { VF, 0.7f }, { AA, 0.001f }, { AD, 0.7f }, { AS, 0.5f }, { AR, 0.05f },
+            { DRV, 0.55f }, ANALOG (F_ACID, 0.1f), { MODE, LEGATO }, { GLD, 0.07f }, { HEAT, 0.2f }, { DLM, 0.12f }, { DLT, D_1_8D }, { VOL, -5.0f } } },
+        { "Biss Bass", "Bass", { { W1, SAW }, { O1, R16 }, { W2, PLS }, { O2, R16 }, { T2, -0.08f }, { L1, 0.8f }, { L2, 0.7f }, { SUB, 0.3f }, { CUT, 320 }, { RES, 0.6f }, { ENV, 0.42f }, { FD, 0.25f }, { FS, 0.15f }, { AA, 0.001f }, { AD, 0.5f }, { AS, 0.7f }, { AR, 0.1f },
+            { DRV, 0.6f }, ANALOG (F_BISS, 0.2f), { MODE, MONO }, { VOL, -6.0f } } },
+        { "Tiefer Sub", "Bass", { { W1, TRI }, { O1, R16 }, { L1, 1.0f }, { L2, 0.0f }, { SUB, 0.35f }, { CUT, 400 }, { RES, 0.0f }, { ENV, 0.1f }, { AA, 0.003f }, { AS, 1.0f }, { AR, 0.12f }, ANALOG (F_FETT, 0.0f), { DRV, 0.25f }, { MODE, LEGATO }, { VOL, -3.0f } } },
+
+        { "Goldlead", "Lead", { { W1, SAW }, { W2, SAW }, { T2, 0.09f }, { W3, SQR }, { O3, R16 }, { L1, 0.8f }, { L2, 0.7f }, { L3, 0.4f }, { CUT, 1500 }, { RES, 0.3f }, { ENV, 0.35f }, { FD, 0.7f }, { FS, 0.45f }, { AA, 0.003f }, { AS, 0.9f }, { AR, 0.25f },
+            { DRV, 0.35f }, ANALOG (F_FETT, 0.2f), { MODE, LEGATO }, { GLD, 0.09f }, { DLM, 0.2f }, { DLT, D_1_8D }, { RVS, 0.18f }, { VOL, -7.0f } } },
+        { "Schrei Lead", "Lead", { { W1, SAW }, { W2, SQR }, { O2, R4 }, { L1, 0.85f }, { L2, 0.35f }, { CUT, 1100 }, { RES, 0.78f }, { ENV, 0.4f }, { FD, 0.9f }, { FS, 0.4f }, { AA, 0.002f }, { AS, 0.9f }, { AR, 0.2f }, { DRV, 0.6f }, ANALOG (F_BISS, 0.2f),
+            { MODE, MONO }, { GLD, 0.06f }, { DLM, 0.22f }, { DLT, D_1_8D }, { RVS, 0.15f }, { VOL, -9.0f } } },
+        { "Samt Lead", "Lead", { { W1, SQR }, { W2, TRI }, { L1, 0.6f }, { L2, 0.7f }, { CUT, 1300 }, { RES, 0.2f }, { ENV, 0.2f }, { AA, 0.02f }, { AS, 0.9f }, { AR, 0.3f }, ANALOG (F_SAMT, 0.2f), { MODE, LEGATO }, { GLD, 0.1f }, { CHM, 0.25f }, { DLM, 0.18f }, { DLT, D_1_4 }, { RVS, 0.25f }, { VOL, -4.0f } } },
+
+        { "Warmes Holz", "Pad", { { W1, SAW }, { W2, SAW }, { T1, -0.07f }, { T2, 0.08f }, { W3, TRI }, { O3, R16 }, { L1, 0.6f }, { L2, 0.6f }, { L3, 0.5f }, { CUT, 480 }, { RES, 0.15f }, { ENV, 0.28f }, { FA, 1.4f }, { FD, 3.0f }, { FS, 0.6f }, { FR, 2.0f },
+            { AA, 0.7f }, { AS, 0.9f }, { AR, 1.8f }, ANALOG (F_SAMT, 0.9f), { CHM, 0.35f }, { RVS, 0.35f }, { RVZ, 0.78f }, { MODE, POLY }, { VOL, -8.0f } } },
+        { "Weiter Himmel", "Pad", { { W1, SAW }, { W2, PLS }, { O2, R4 }, { T1, -0.09f }, { T2, 0.05f }, { L1, 0.7f }, { L2, 0.35f }, { UNI, UNI3 }, { UDT, 0.35f }, { USP, 0.9f }, { CUT, 1300 }, { RES, 0.12f }, { ENV, 0.2f }, { FA, 2.0f }, { FS, 0.7f }, { LR, 0.12f }, { LF, 0.12f },
+            { AA, 1.2f }, { AS, 0.9f }, { AR, 2.6f }, ANALOG (F_SAMT, 1.0f), { CHM, 0.4f }, { DLM, 0.15f }, { DLT, D_1_4 }, { RVS, 0.5f }, { RVZ, 0.92f }, { MODE, POLY }, { VOL, -10.0f } } },
+        { "Nebel", "Pad", { { W1, TRI }, { W2, WT }, { TB2, T_VOCAL }, { P2, 0.3f }, { L1, 0.6f }, { L2, 0.5f }, { NOI, 0.05f }, { CUT, 1700 }, { RES, 0.1f }, { ENV, 0.1f }, { AA, 1.0f }, { AS, 0.9f }, { AR, 2.4f }, { M1S, S_LFO2 }, { M1D, D_POS2 }, { M1A, 0.35f }, { L2R, 0.09f },
+            ANALOG (F_SAMT, 1.0f), { CHM, 0.5f }, { RVS, 0.55f }, { RVZ, 0.95f }, { MODE, POLY }, { VOL, -6.0f } } },
+
+        { "Poly 54", "Poly", { { W1, SAW }, { W2, PLS }, { PW, 0.35f }, { T2, 0.07f }, { L1, 0.7f }, { L2, 0.55f }, { SUB, 0.2f }, { CUT, 900 }, { RES, 0.22f }, { ENV, 0.4f }, { FD, 0.6f }, { FS, 0.3f }, { AA, 0.003f }, { AD, 1.0f }, { AS, 0.75f }, { AR, 0.35f },
+            ANALOG (F_FETT, 0.8f), { CHM, 0.3f }, { RVS, 0.2f }, { MODE, POLY }, { VOL, -9.0f } } },
+        { "Blech Poly", "Poly", { { W1, SAW }, { W2, SAW }, { T1, -0.05f }, { T2, 0.06f }, { L1, 0.75f }, { L2, 0.75f }, { CUT, 420 }, { RES, 0.12f }, { ENV, 0.55f }, { FA, 0.07f }, { FD, 0.8f }, { FS, 0.55f }, { VF, 0.5f }, { AA, 0.02f }, { AS, 0.9f }, { AR, 0.25f },
+            ANALOG (F_SAMT, 0.8f), { DRV, 0.3f }, { CHM, 0.2f }, { RVS, 0.22f }, { MODE, POLY }, { VOL, -8.0f } } },
+        { "Tropfen", "Pluck", { { W1, SAW }, { W2, SQR }, { O2, R4 }, { L1, 0.7f }, { L2, 0.3f }, { CUT, 350 }, { RES, 0.35f }, { ENV, 0.62f }, { FD, 0.25f }, { FS, 0.0f }, { AA, 0.001f }, { AD, 0.7f }, { AS, 0.0f }, { AR, 0.5f }, ANALOG (F_FETT, 0.7f),
+            { DLM, 0.28f }, { DLT, D_1_8D }, { DLF, 0.45f }, { RVS, 0.3f }, { MODE, POLY }, { VOL, -4.0f } } },
+        { "Saiten Pluck", "Pluck", { { W1, PLS }, { PW, 0.18f }, { W2, SAW }, { T2, 0.05f }, { L1, 0.7f }, { L2, 0.5f }, { CUT, 700 }, { RES, 0.15f }, { ENV, 0.5f }, { FD, 0.35f }, { FS, 0.05f }, { VF, 0.5f }, { AA, 0.001f }, { AD, 1.1f }, { AS, 0.0f }, { AR, 0.4f },
+            ANALOG (F_SAMT, 0.6f), { CHM, 0.2f }, { RVS, 0.22f }, { MODE, POLY }, { VOL, -3.0f } } },
     };
     return presets;
 }

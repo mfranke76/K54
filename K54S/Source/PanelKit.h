@@ -4,7 +4,7 @@
 #include "LookAndFeel.h"
 #include "LearnControls.h"
 
-/** Umschalt-Knopf im K-54 S-Look */
+/** Umschalt-Knopf im K-54 Synth-Look */
 inline void setupToggle (juce::TextButton& b, const juce::String& tip)
 {
     b.setClickingTogglesState (true);
@@ -52,6 +52,7 @@ protected:
         s.setRotaryParameters (juce::MathConstants<float>::pi * 1.22f, juce::MathConstants<float>::pi * 2.78f, true);
         s.setMouseDragSensitivity (220);
         s.getProperties().set ("bipolar", bipolar);
+        s.getProperties().set ("sec", sec);
         addAndMakeVisible (s);
         k->a = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (proc.apvts, id, s);
         s.setParamID (id);
@@ -66,7 +67,7 @@ protected:
         auto* c = choices.add (new Choice());
         if (auto* param = dynamic_cast<juce::AudioParameterChoice*> (proc.apvts.getParameter (id)))
             for (int i = 0; i < param->choices.size(); ++i)
-                c->b.addItem (param->choices[i].toUpperCase(), i + 1);
+                c->b.addItem (param->choices[i], i + 1);
         c->b.setJustificationType (juce::Justification::centredLeft);
         addAndMakeVisible (c->b);
         c->a = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (proc.apvts, id, c->b);
@@ -88,19 +89,19 @@ protected:
 
     static void place (Knob& k, juce::Rectangle<int> cell)
     {
-        k.l.setBounds (cell.removeFromTop (14));
+        k.l.setBounds (cell.removeFromTop (16));
         k.s.setBounds (cell);
     }
     static void place (Choice& c, juce::Rectangle<int> cell)
     {
-        c.l.setBounds (cell.removeFromTop (14));
+        c.l.setBounds (cell.removeFromTop (17));
         c.b.setBounds (cell.withSizeKeepingCentre (cell.getWidth() - 6, 26).translated (0, -8));
     }
 
     /** Auswahlfeld kompakt: Beschriftung (14) + Feld (26) */
     static void placeTight (Choice& c, juce::Rectangle<int> cell)
     {
-        c.l.setBounds (cell.removeFromTop (14));
+        c.l.setBounds (cell.removeFromTop (17));
         c.b.setBounds (cell.removeFromTop (26).reduced (3, 0));
     }
 
@@ -146,12 +147,9 @@ protected:
     static void drawSubtitle (juce::Graphics& g, juce::Rectangle<int> r, const juce::String& text)
     {
         using namespace K54Colours;
-        g.setColour (creamDim.withAlpha (0.7f));
-        g.setFont (K54Fonts::make (K54Fonts::syncopate(), 8.5f, 0.25f));
+        g.setColour (creamDim);
+        g.setFont (K54Fonts::text (13.0f, true));
         g.drawText (text, r, juce::Justification::centredLeft);
-        const int textW = (int) juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), text) + 8;
-        g.setColour (line);
-        g.fillRect (r.getX() + textW, r.getCentreY(), r.getWidth() - textW, 1);
     }
 
     static void drawHint (juce::Graphics& g, juce::Rectangle<int> r, const juce::String& text)
@@ -159,14 +157,15 @@ protected:
         juce::AttributedString as;
         as.setJustification (juce::Justification::topLeft);
         as.setWordWrap (juce::AttributedString::byWord);
-        as.setLineSpacing (4.0f);
-        as.append (text, K54Fonts::make (K54Fonts::syncopate(), 8.5f, 0.06f), K54Colours::creamDim.withAlpha (0.75f));
+        as.setLineSpacing (3.0f);
+        as.append (text, K54Fonts::text (13.5f), K54Colours::creamDim);
         juce::TextLayout tl;
         tl.createLayout (as, (float) r.getWidth());
         tl.draw (g, r.toFloat());
     }
 
     K55Processor& proc;
+    juce::String sec;                                  // Bereich der naechsten Regler (bestimmt die Farbe)
     juce::OwnedArray<Knob>   knobs;
     juce::OwnedArray<Choice> choices;
     juce::OwnedArray<Toggle> toggles;
@@ -174,9 +173,9 @@ protected:
 private:
     void setupLabel (juce::Label& l, const juce::String& caption)
     {
-        l.setText (caption.toUpperCase(), juce::dontSendNotification);
+        l.setText (caption, juce::dontSendNotification);
         l.setJustificationType (juce::Justification::centred);
-        l.setFont (K54Fonts::make (K54Fonts::syncopate(), 9.0f, 0.08f));
+        l.setFont (K54Fonts::text (12.5f));
         addAndMakeVisible (l);
     }
 };
