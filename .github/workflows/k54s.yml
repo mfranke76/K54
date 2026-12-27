@@ -67,7 +67,7 @@ jobs:
           files: K54S/dist/*.exe
 
   macos:
-    runs-on: macos-latest
+    runs-on: macos-15-intel   # Universal-Build; Intel-Runner, weil Apple-Silicon-Runner am 27.12. ausgelastet waren
     steps:
       - uses: actions/checkout@v4
       - name: Apple-Zertifikat laden (wenn hinterlegt)
