@@ -67,7 +67,7 @@ jobs:
           files: K54S/dist/*.exe
 
   macos:
-    runs-on: macos-15
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - name: Apple-Zertifikat laden (wenn hinterlegt)

@@ -9,7 +9,7 @@ Sprungziele für den Hilfe-Link in den Plugins, z. B. /handbuch/k-54/#looper.
 import json, re, sys, html, pathlib
 
 HERE = pathlib.Path(__file__).parent
-STAND = "12.11.2026"
+STAND = "27.12.2026"
 ORDER = ["k-54", "k-54-s", "analyzer"]
 
 CSS = """<style>
@@ -121,7 +121,7 @@ def manual_page(meta, body, toc):
            f'<div class="k54h-doc">{body}</div>'
            f'<p class="k54h-note">Fragen oder ein Fehler im Handbuch? Schreib mir an <a href="mailto:info@keller54.de">info@keller54.de</a> – Frank E.</p></div>')
     name = meta["title"].replace("Handbuch ", "")
-    h1 = re.sub(r"K-54( S)?", lambda m: f'<span style="white-space:nowrap">{m.group(0)}</span>', meta["title"])
+    h1 = re.sub(r"K-54( S(?:ynth)?)?", lambda m: f'<span style="white-space:nowrap">{m.group(0)}</span>', meta["title"])
     return wrap(hero(h1, meta["kicker"], meta["lead"]) + "\n\n" + section(doc))
 
 
