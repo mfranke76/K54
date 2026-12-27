@@ -67,7 +67,10 @@ else()
 endif()
 
 if(APPLE)
-    juce_add_bundle_resources_directory(K55 Resources/bundle/Instrumente)
+    # muss an die einzelnen Bundles (K55 selbst ist nur eine statische Bibliothek)
+    foreach(fmt IN LISTS K55_FORMATS)
+        juce_add_bundle_resources_directory(K55_${fmt} Resources/bundle/Instrumente)
+    endforeach()
 endif()
 
 juce_add_binary_data(K55Assets SOURCES
