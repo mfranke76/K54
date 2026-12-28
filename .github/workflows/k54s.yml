@@ -126,6 +126,9 @@ jobs:
           auval -v aumu K5S1 Kl54 > /tmp/auval.log 2>&1 || true
           tail -25 /tmp/auval.log
           grep -q "AU VALIDATION SUCCEEDED" /tmp/auval.log
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Installer ausfuehren, dann das installierte Plugin wie in einer DAW laden und spielen
         run: |
           rm -rf ~/Library/Audio/Plug-Ins/Components/K-54\ Synth.component
