@@ -21,6 +21,8 @@ def hz(x, sr):
 
 SR = 48000
 for path in map(os.path.abspath, sys.argv[1:]):
+    inner = os.path.join(path, "Contents", "x86_64-win", os.path.basename(path))
+    if os.name == "nt" and os.path.isdir(path) and os.path.isfile(inner): path = inner      # pedalboard will unter Windows die Datei im Bundle
     print("==", path)
     p = load_plugin(path, plugin_name="K-54 Synth") if path.endswith(".component") else load_plugin(path)
     say(p.is_instrument, "als Instrument erkannt")
