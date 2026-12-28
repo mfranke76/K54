@@ -353,7 +353,7 @@ public:
         g.setFont (K54Fonts::make (K54Fonts::syncopateBold(), 15.0f, 0.2f));
         g.drawText ("Ansicht", box.reduced (28.0f, 16.0f).withHeight (26.0f), juce::Justification::centredLeft);
         g.setColour (creamDim);
-        g.setFont (juce::FontOptions (11.5f));
+        g.setFont (K54Fonts::text (11.5f));
         g.drawText (juce::String::fromUTF8 ("wirkt sofort · gilt für alle Projekte"), box.reduced (28.0f, 16.0f).withHeight (26.0f),
                     juce::Justification::centredRight);
 
@@ -361,7 +361,7 @@ public:
         auto label = [&] (const char* t, float y)
         {
             g.setColour (cream.withAlpha (0.85f));
-            g.setFont (juce::FontOptions (13.0f));
+            g.setFont (K54Fonts::text (13.0f));
             g.drawText (juce::String::fromUTF8 (t), juce::Rectangle<float> (x, y, 145.0f, 26.0f), juce::Justification::centredLeft);
         };
         label ("Farbschema", y0);

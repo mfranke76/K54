@@ -1,6 +1,16 @@
-K-54 Synth 2.0 · Keller54 · by Frank E. (Beta)
+K-54 Synth 2.0.1 · Keller54 · by Frank E. (Beta)
 
 Aus dem K-54 S wird der K-54 Synth. Deine Presets, Samples und Projekte bleiben erhalten, die alte Version wird beim Installieren ersetzt.
+
+Neu in 2.0.1 – alles einmal durchgeprüft:
+- Die Pfeile neben der Klangwahl blieben beim Startklang „Init“ hängen, jetzt blätterst du durch alle Klänge
+- Der Synth startet mit dem Konzertflügel statt mit einem leeren Klang
+- Spielst du direkt nach dem Umschalten auf ein Instrument, bleibt der erste Ton nicht mehr stumm, und die Instrumente laden schneller
+- Einspielen in der App: Der Eingang ist nicht mehr stumm geschaltet
+- Klänge, die einen eigenen Sound brauchen, erscheinen erst, wenn einer geladen ist
+- Denselben Klang noch mal wählen stellt ihn wieder auf den Ausgangszustand
+- Eigene Klänge auf der Startseite: Rechtsklick zum Umbenennen und Löschen. Beim Speichern wird vor dem Ersetzen gefragt
+- Fehlt in einem Projekt die Sound-Datei, zeigt der Synth das jetzt an
 
 Neu in 2.0:
 - Neue Oberfläche: heller, aufgeräumt, gut lesbar. Jede Aufgabe hat ihre Farbe: Klangquelle gold, Filter koralle, Hüllkurven grün, Bewegung blau, Effekte flieder

@@ -189,7 +189,7 @@ namespace ParamChoices
     inline const juce::StringArray lfoWaves{ "Tri", "Saw", "Square", "S&H" };
     inline const juce::StringArray modes   { "Mono", "Legato", "Poly" };
     inline const juce::StringArray inputModes  { "Stereo 1/2", "Mono In 1", "Mono In 2", "Mono 1+2" };
-    inline const juce::StringArray loopModes   { "Off", "Loop", "Ping-Pong" };
+    inline const juce::StringArray loopModes   { "Aus", "Loop", "Ping-Pong" };
     inline const juce::StringArray unison      { "1", "2", "3", "4", "5", "7" };
     inline constexpr int unisonValues[]         { 1, 2, 3, 4, 5, 7 };
     inline const juce::StringArray filterTypes { "LP 24", "LP 12", "Band Pass", "High Pass" };
@@ -213,7 +213,7 @@ namespace ParamChoices
     inline const juce::StringArray keysWheels  { "Off", "Leslie Speed", "Swell", "Vibrato", "Register", "Tone" };
     enum { kwOff = 0, kwLeslie, kwSwell, kwVibrato, kwRegister, kwTone };
     inline const juce::StringArray keysOctaves { "-2", "-1", "0", "+1", "+2" };
-    inline const juce::StringArray talkSources { "Mod-Rad", "Huellkurve", "Aftertouch", "Auto (LFO)" };
+    inline const juce::StringArray talkSources { "Mod-Rad", juce::String::fromUTF8 ("Hüllkurve"), "Aftertouch", "Auto (LFO)" };
     inline constexpr int maxKeysVariants = 16;
 
     /** Orgelwelten der Pfeifenorgel – synthetisch nachempfunden, keine Aufnahmen */

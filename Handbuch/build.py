@@ -9,7 +9,7 @@ Sprungziele für den Hilfe-Link in den Plugins, z. B. /handbuch/k-54/#looper.
 import json, re, sys, html, pathlib
 
 HERE = pathlib.Path(__file__).parent
-STAND = "27.12.2026"
+STAND = "28.12.2026"
 ORDER = ["k-54", "k-54-s", "analyzer"]
 
 CSS = """<style>

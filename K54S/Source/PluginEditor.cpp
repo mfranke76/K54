@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include <juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h>
 
 namespace
 {
@@ -12,6 +13,12 @@ namespace
     const char* octIds[]   { ParamID::osc1Oct,   ParamID::osc2Oct,   ParamID::osc3Oct };
     const char* tuneIds[]  { ParamID::osc1Tune,  ParamID::osc2Tune,  ParamID::osc3Tune };
     const char* levelIds[] { ParamID::osc1Level, ParamID::osc2Level, ParamID::osc3Level };
+
+    /** Name, wie er in der Klangwahl steht (muss ueberall gleich gebildet werden, sonst findet der Pfeil den Klang nicht) */
+    juce::String menuName (const juce::String& presetName)
+    {
+        return presetName == getFactoryPresets()[0].name ? juce::String ("Init (leerer Synth)") : SoundGroups::pretty (presetName);
+    }
 
     bool isAudioFile (const juce::String& f)
     {
@@ -48,8 +55,8 @@ K55Main::K55Main (K55Processor& p)
         t->onClick = [this, t, idx] { if (t->getToggleState()) setPage (idx); };
         ++idx;
     }
-    synthTab.setTooltip ("Oszillatoren (Analog / Wavetable / Sample / Piano), Ladder-Filter, Huellkurven");
-    modTab.setTooltip ("Modulations-Matrix (8 Plaetze), LFO 2, Mod-Huellkurve, Pitch-/Mod-Wheel, Aftertouch");
+    synthTab.setTooltip (juce::String::fromUTF8 ("Oszillatoren (Analog / Wavetable / Sample / Piano), Ladder-Filter, Hüllkurven"));
+    modTab.setTooltip (juce::String::fromUTF8 ("Modulations-Matrix (8 Plätze), LFO 2, Mod-Hüllkurve, Pitch-/Mod-Wheel, Aftertouch"));
     sampleTab.setTooltip ("Samples laden, aufnehmen, bearbeiten - und eigene Wavetables");
     fxTab.setTooltip ("Unison, Sub, Saettigung, ECO-Modus, Chorus, Delay, Hall");
     addChildComponent (modPanel);
@@ -67,6 +74,7 @@ K55Main::K55Main (K55Processor& p)
     addChildComponent (realPanel);
     addChildComponent (startPanel);
     startPanel.onOpenPage = [this] (int pg) { setPage (pg); };
+    startPanel.onOwnSoundMenu = [this] (const juce::File& f) { ownSoundMenu (f); };
     startPanel.onLoadFile = [this] { setPage (2); samplePanel.startLoad(); };
     startPanel.onRecord   = [this] { setPage (2); samplePanel.setRightPage (1); if (proc.hasAudioInput()) proc.startRecording(); };
     for (auto* v : synthViews()) addAndMakeVisible (*v);
@@ -90,7 +98,7 @@ K55Main::K55Main (K55Processor& p)
     addAndMakeVisible (sizeBox);
     for (int pct : { 70, 85, 100, 115, 130, 150 }) sizeBox.addItem (juce::String (pct) + " %", pct);
     sizeBox.setText (juce::String (juce::roundToInt (proc.uiScale * 100.0f)) + " %", juce::dontSendNotification);
-    sizeBox.setTooltip ("Fenstergroesse (oder unten rechts an der Ecke ziehen)");
+    sizeBox.setTooltip (juce::String::fromUTF8 ("Fenstergröße (oder unten rechts an der Ecke ziehen)"));
     sizeBox.onChange = [this] { if (onScaleChosen && sizeBox.getSelectedId() > 0) onScaleChosen ((float) sizeBox.getSelectedId() / 100.0f); };
 
     // Oszillatoren
@@ -164,7 +172,7 @@ K55Main::K55Main (K55Processor& p)
 
     // Ausgangspegel + Gain neben dem Logo
     addAndMakeVisible (outMeter);
-    outMeter.setTooltip ("Main-Ausgang L/R  -  Klick setzt die Clip-Anzeige zurueck");
+    outMeter.setTooltip (juce::String::fromUTF8 ("Main-Ausgang L/R  -  Klick setzt die Clip-Anzeige zurück"));
     outGain.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
     outGain.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 60, 13);
     outGain.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
@@ -200,6 +208,7 @@ K55Main::K55Main (K55Processor& p)
     viewButton.onClick = [this] { showViewPanel (true); };
     addAndMakeVisible (viewButton);
 
+    proc.preloadPiano();                                   // damit der Fluegel beim ersten Klick bereit ist
     setSize (W, H);
     setPage (6);
     applyView (viewStyle, false);
@@ -537,14 +546,14 @@ void K55Main::rebuildPresetMenu()
     presetBox.clear (juce::dontSendNotification);
     auto* root = presetBox.getRootMenu();
     const auto& list = getFactoryPresets();
-    root->addItem (1, "Init (leerer Synth)");
+    root->addItem (1, menuName (getFactoryPresets()[0].name));
     root->addSeparator();
     for (int gr = 0; gr < SoundGroups::names().size(); ++gr)
     {
         juce::PopupMenu sub;
         for (int pass = 0; pass < 2; ++pass)                       // neue Klaenge zuerst
             for (size_t i = 1; i < list.size(); ++i)
-                if (SoundGroups::groupOf (list[i]) == gr && StartPanel::isNewSound (list[i]) == (pass == 0))
+                if (SoundGroups::groupOf (list[i]) == gr && SoundGroups::playable (list[i], proc) && StartPanel::isNewSound (list[i]) == (pass == 0))
                     sub.addItem ((int) i + 1, SoundGroups::pretty (list[i].name));
         if (sub.getNumItems() > 0) root->addSubMenu (gr == SoundGroups::gOwn ? juce::String ("Mit eigenem Sample") : SoundGroups::names()[gr], sub);
     }
@@ -566,7 +575,7 @@ void K55Main::rebuildPresetMenu()
         flush();
         root->addSubMenu (ParamChoices::u8 ("Eigene Klänge"), mine);
     }
-    presetBox.setText (SoundGroups::pretty (proc.getPresetName()), juce::dontSendNotification);
+    presetBox.setText (menuName (proc.getPresetName()), juce::dontSendNotification);
 }
 
 void K55Main::presetSelected()
@@ -589,7 +598,7 @@ void K55Main::stepPreset (int delta)
     int idx = ids.indexOf (presetBox.getSelectedId());
     if (idx < 0)
         for (int i = 0; i < presetBox.getNumItems(); ++i)
-            if (presetBox.getItemText (i).equalsIgnoreCase (SoundGroups::pretty (proc.getPresetName()))) { idx = i; break; }
+            if (presetBox.getItemText (i).equalsIgnoreCase (menuName (proc.getPresetName()))) { idx = i; break; }
     idx = (idx < 0) ? 0 : (idx + delta + ids.size()) % ids.size();
     presetBox.setSelectedId (ids[idx], juce::sendNotificationSync);
 }
@@ -599,7 +608,10 @@ void K55Main::savePresetDialog()
     static const juce::StringArray cats { "Bass", "Lead", "Pad", "Keys", "Pluck", "Brass", "FX", "Sample", "User" };
     auto* w = new juce::AlertWindow ("Klang speichern", ParamChoices::u8 ("Name und Kategorie für deinen Klang:"), juce::MessageBoxIconType::NoIcon, this);
     w->setLookAndFeel (&lnf);
-    w->addTextEditor ("name", proc.getPresetName());
+    // Werks-Klang veraendert? Dann einen eigenen Namen vorschlagen, damit beide auffindbar bleiben
+    auto suggestion = SoundGroups::pretty (proc.getPresetName());
+    for (auto& f : getFactoryPresets()) if (proc.getPresetName() == f.name) { suggestion << " (eigen)"; break; }
+    w->addTextEditor ("name", suggestion);
     w->addComboBox ("cat", cats, "Kategorie");
     w->addButton ("Speichern", 1, juce::KeyPress (juce::KeyPress::returnKey));
     w->addButton ("Abbrechen", 0, juce::KeyPress (juce::KeyPress::escapeKey));
@@ -612,15 +624,76 @@ void K55Main::savePresetDialog()
         auto* cb = w->getComboBoxComponent ("cat");
         const auto cat = cb != nullptr ? cb->getText() : juce::String ("User");
         if (name.isEmpty()) return;
-        if (safe->proc.saveUserPreset (name, cat))
+        const auto target = K55Processor::getUserPresetFolder().getChildFile (juce::File::createLegalFileName (cat))
+                                .getChildFile (juce::File::createLegalFileName (name)).withFileExtension ("k54spreset");
+        if (! target.existsAsFile()) { safe->storePreset (name, cat); return; }
+        safe->ask (ParamChoices::u8 ("Klang ersetzen?"), "\"" + name + ParamChoices::u8 ("\" gibt es schon. Soll der neue Klang ihn ersetzen?"), "Ersetzen",
+                   [safe, name, cat] { if (safe != nullptr) safe->storePreset (name, cat); });
+    }), true);
+}
+
+void K55Main::ask (const juce::String& title, const juce::String& text, const juce::String& yes, std::function<void()> then)
+{
+    auto* w = new juce::AlertWindow (title, text, juce::MessageBoxIconType::NoIcon, this);
+    w->setLookAndFeel (&lnf);
+    w->addButton (yes, 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Abbrechen", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([then] (int result) { if (result == 1) then(); }), true);
+}
+
+void K55Main::storePreset (const juce::String& name, const juce::String& cat)
+{
+    {
+        auto* safe = this;
+        if (! proc.saveUserPreset (name, cat))
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Klang speichern",
+                                                    ParamChoices::u8 ("Der Klang konnte nicht gespeichert werden. Bitte prüfe, ob im Ordner Musik/Keller54 geschrieben werden darf."), "OK", this);
+        else
         {
             safe->rebuildPresetMenu();
+            startPanel.refreshList();
             for (int i = 0; i < safe->userPresets.size(); ++i)
                 if (safe->userPresets[i].getFileNameWithoutExtension() == juce::File::createLegalFileName (name)
                     && safe->userPresets[i].getParentDirectory().getFileName() == juce::File::createLegalFileName (cat))
                     safe->presetBox.setSelectedId (1000 + i, juce::dontSendNotification);
         }
-    }), true);
+    }
+}
+
+/** Rechtsklick auf einen eigenen Klang: umbenennen, loeschen, im Finder zeigen */
+void K55Main::ownSoundMenu (const juce::File& file)
+{
+    juce::Component::SafePointer<K55Main> safe (this);
+    juce::PopupMenu m;
+    m.setLookAndFeel (&lnf);
+    m.addSectionHeader (file.getFileNameWithoutExtension());
+    m.addItem (1, "Umbenennen");
+    m.addItem (2, ParamChoices::u8 ("Löschen"));
+    m.addItem (3, "Ordner zeigen");
+    m.showMenuAsync (juce::PopupMenu::Options().withParentComponent (this), [safe, file] (int what)
+    {
+        if (safe == nullptr) return;
+        if (what == 3) file.revealToUser();
+        if (what == 2)
+            safe->ask (ParamChoices::u8 ("Klang löschen?"), "\"" + file.getFileNameWithoutExtension() + ParamChoices::u8 ("\" kommt in den Papierkorb."), ParamChoices::u8 ("Löschen"),
+                       [safe, file] { if (! file.moveToTrash()) return; if (safe != nullptr) { safe->rebuildPresetMenu(); safe->startPanel.refreshList(); } });
+        if (what == 1)
+        {
+            auto* w = new juce::AlertWindow ("Klang umbenennen", "Neuer Name:", juce::MessageBoxIconType::NoIcon, safe.getComponent());
+            w->setLookAndFeel (&safe->lnf);
+            w->addTextEditor ("name", file.getFileNameWithoutExtension());
+            w->addButton ("Umbenennen", 1, juce::KeyPress (juce::KeyPress::returnKey));
+            w->addButton ("Abbrechen", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+            w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, w, file] (int ok)
+            {
+                if (ok != 1 || safe == nullptr) return;
+                const auto name = w->getTextEditorContents ("name").trim();
+                if (name.isEmpty()) return;
+                if (safe->proc.renameUserPreset (file, name)) { safe->rebuildPresetMenu(); safe->startPanel.refreshList(); }
+                else juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Klang umbenennen", ParamChoices::u8 ("Diesen Namen gibt es schon."), "OK", safe.getComponent());
+            }), true);
+        }
+    });
 }
 
 void K55Main::setPage (int page)
@@ -692,11 +765,12 @@ void K55Main::timerCallback()
         choice (waveIds[i]).box.setTooltip (empty ? "Noch kein Sound geladen, siehe Reiter Eigene Sounds" : juce::String());
     }
 
+    if ((proc.getSample() != nullptr) != menuHasSample) { menuHasSample = ! menuHasSample; rebuildPresetMenu(); lastPresetVersion = -1; }
     const int pv = proc.presetVersion.load();
     if (pv != lastPresetVersion)
     {
         lastPresetVersion = pv;
-        const auto name = SoundGroups::pretty (proc.getPresetName());
+        const auto name = menuName (proc.getPresetName());
         int found = 0;
         for (int i = 0; i < presetBox.getNumItems(); ++i)
             if (presetBox.getItemText (i).equalsIgnoreCase (name)) { found = presetBox.getItemId (i); break; }
@@ -718,6 +792,13 @@ K55Editor::K55Editor (K55Processor& p) : AudioProcessorEditor (&p), proc (p), ma
     setSize (juce::roundToInt (K55Main::W * startScale), juce::roundToInt (K55Main::H * startScale));
     ready = true;
     proc.uiScale = startScale;
+    // App: JUCE schaltet den Eingang stumm (Rueckkopplung) - dann blieben Aufnahmen leer. Der Eingang geht
+    // hier nur mit "Mithoeren" auf den Lautsprecher, deshalb darf er offen sein.
+    if (proc.wrapperType == juce::AudioProcessor::wrapperType_Standalone)
+        juce::MessageManager::callAsync ([]
+        {
+            if (auto* h = juce::StandalonePluginHolder::getInstance()) h->getMuteInputValue().setValue (false);
+        });
 }
 
 void K55Editor::resized()

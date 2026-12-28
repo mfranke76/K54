@@ -49,6 +49,12 @@ jobs:
         run: |
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DAppVersion=${{ steps.ver.outputs.version }} "/DBuildDir=$env:GITHUB_WORKSPACE\K54S\build\K55_artefacts\Release" Installer\windows\K54S.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Plugin wie in einer DAW laden und spielen
+        shell: pwsh
+        run: |
+          python -m pip install --quiet pedalboard mido numpy
+          python Tests/host_test.py "build/K55_artefacts/Release/VST3/K-54 Synth.vst3"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
           name: K-54-Synth-Windows
@@ -113,6 +119,18 @@ jobs:
           auval -v aumu K5S1 Kl54 > /tmp/auval.log 2>&1 || true
           tail -25 /tmp/auval.log
           grep -q "AU VALIDATION SUCCEEDED" /tmp/auval.log
+      - name: Installer ausfuehren, dann das installierte Plugin wie in einer DAW laden und spielen
+        run: |
+          rm -rf ~/Library/Audio/Plug-Ins/Components/K-54\ Synth.component
+          hdiutil attach -nobrowse -mountpoint /tmp/k54dmg dist/*.dmg
+          sudo installer -pkg "/tmp/k54dmg/K-54 Synth installieren.pkg" -target /
+          hdiutil detach /tmp/k54dmg
+          ls -d "/Library/Audio/Plug-Ins/Components/K-54 Synth.component" "/Library/Audio/Plug-Ins/VST3/K-54 Synth.vst3" "/Applications/K-54 Synth.app"
+          python3 -m venv /tmp/venv && /tmp/venv/bin/pip install --quiet pedalboard mido numpy
+          /tmp/venv/bin/python Tests/host_test.py "/Library/Audio/Plug-Ins/VST3/K-54 Synth.vst3" "/Library/Audio/Plug-Ins/Components/K-54 Synth.component"
+          # startet die App und bleibt sie offen?
+          open "/Applications/K-54 Synth.app"; sleep 15; pgrep -f "K-54 Synth.app" || { echo "App ist abgestuerzt"; ls ~/Library/Logs/DiagnosticReports; exit 1; }
+          pkill -f "K-54 Synth.app" || true
       - uses: actions/upload-artifact@v4
         with:
           name: K-54-Synth-macOS

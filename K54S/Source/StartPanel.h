@@ -34,6 +34,8 @@ namespace SoundGroups
         if (c == "Pad" || has ({ "Pad", "Strings", "Choir" })) return gPad;
         return gPoly;
     }
+    /** Klaenge, die einen eigenen Sound brauchen, waeren ohne ihn stumm - dann nicht anbieten */
+    inline bool playable (const FactoryPreset& p, const K55Processor& proc) { return groupOf (p) != gOwn || proc.getSample() != nullptr; }
     /** Umlaute fuer die Anzeige (die gespeicherten Namen bleiben) */
     inline juce::String pretty (const juce::String& s)
     {
@@ -49,6 +51,8 @@ class StartPanel : public KitPanel, private juce::Timer
 public:
     std::function<void (int)> onOpenPage;            // Seiten-Nummer des Editors
     std::function<void()> onLoadFile, onRecord;
+    std::function<void (const juce::File&)> onOwnSoundMenu;
+    void refreshList() { list.layout(); }
     static constexpr int pgSynth = 0, pgSample = 2, pgFx = 3, pgKeys = 5, pgReal = 7;
 
     explicit StartPanel (K55Processor& p) : KitPanel (p), list (*this)
@@ -202,7 +206,7 @@ private:
             // die neuen Klaenge zuerst, dann die aus 1.x
             for (int pass = 0; pass < 2; ++pass)
                 for (int i = 0; i < (int) l.size(); ++i)
-                    if (SoundGroups::groupOf (l[(size_t) i]) == own.group && isNewSound (l[(size_t) i]) == (pass == 0))
+                    if (SoundGroups::groupOf (l[(size_t) i]) == own.group && SoundGroups::playable (l[(size_t) i], own.proc) && isNewSound (l[(size_t) i]) == (pass == 0))
                         items.add ({ SoundGroups::pretty (l[(size_t) i].name), l[(size_t) i].name, i, {} });
             if (own.group == SoundGroups::gOwn)
                 for (auto& f : own.proc.getUserPresets()) items.insert (0, { f.getFileNameWithoutExtension(), f.getFileNameWithoutExtension(), -1, f });
@@ -218,6 +222,7 @@ private:
             const int h = hit (e.getPosition());
             if (h < 0) return;
             const auto it = items[h];
+            if (e.mods.isPopupMenu()) { if (it.factory < 0 && own.onOwnSoundMenu) own.onOwnSoundMenu (it.file); return; }
             if (it.factory >= 0) own.proc.loadFactoryPreset (it.factory); else own.proc.loadUserPreset (it.file);
             own.timerCallback();
         }
@@ -238,7 +243,7 @@ private:
             {
                 g.setColour (creamDim);
                 g.setFont (K54Fonts::text (14.0f));
-                g.drawFittedText (ParamChoices::u8 ("Hier erscheinen die Klänge, die du mit „Speichern“ ablegst."), getLocalBounds().removeFromTop (60).reduced (10), juce::Justification::centredLeft, 2);
+                g.drawFittedText (ParamChoices::u8 ("Noch leer. Rechts bei „Eigener Sound“ eine Datei laden oder etwas aufnehmen. Hier erscheinen auch die Klänge, die du mit „Speichern“ ablegst."), getLocalBounds().removeFromTop (90).reduced (10), juce::Justification::centredLeft, 4);
             }
         }
         StartPanel& own;

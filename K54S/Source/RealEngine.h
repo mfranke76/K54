@@ -3,6 +3,7 @@
 #include <array>
 #include <atomic>
 #include <cmath>
+#include <thread>
 #include <vector>
 #include "BinaryData.h"
 
@@ -151,6 +152,29 @@ private:
         std::atomic<bool> wanted { false }, ready { false };
     };
 
+    static void decode (juce::OggVorbisAudioFormat& ogg, const juce::var& z, const char* blob, RealZone& r)
+    {
+        std::unique_ptr<juce::AudioFormatReader> rd (ogg.createReaderFor (
+            new juce::MemoryInputStream (blob + (int) z["o"], (size_t) (int) z["s"], false), true));
+        if (rd == nullptr) return;
+        r.note = (int) z["n"]; r.layer = (int) z["l"];
+        r.root = (double) r.note + (double) z["t"];
+        r.gain = (float) (double) z["g"] / 32767.0f;
+        r.sampleRate = rd->sampleRate;
+        r.len = (int) rd->lengthInSamples;
+        r.ch = (int) juce::jlimit (1u, 2u, rd->numChannels);
+        r.loopStart = (int) z["ls"]; r.loopEnd = juce::jmin ((int) z["le"], r.len - 1);
+        juce::AudioBuffer<float> buf (r.ch, r.len);
+        rd->read (&buf, 0, r.len, 0, true, r.ch > 1);
+        r.d.resize ((size_t) r.len * (size_t) r.ch);
+        for (int c = 0; c < r.ch; ++c)
+        {
+            const float* src = buf.getReadPointer (c);
+            for (int s = 0; s < r.len; ++s)
+                r.d[(size_t) (s * r.ch + c)] = (int16_t) juce::jlimit (-32767, 32767, juce::roundToInt (src[s] * 32767.0f));
+        }
+    }
+
     void run() override
     {
        #if JUCE_MAC
@@ -167,7 +191,6 @@ private:
         const auto info = juce::JSON::parse (juce::String::fromUTF8 (data + 8, (int) headLen));
         const char* blob = data + 8 + headLen;
         auto* list = info["zones"].getArray();
-        juce::OggVorbisAudioFormat ogg;
         while (! threadShouldExit())
         {
             int todo = -1;
@@ -175,34 +198,31 @@ private:
                 if (banks[(size_t) b].wanted && ! banks[(size_t) b].ready) todo = b;
             if (todo < 0) { wait (-1); continue; }
             auto& bank = banks[(size_t) todo];
+            std::vector<const juce::var*> jobs;
             if (list != nullptr)
                 for (auto& z : *list)
-                {
-                    if (threadShouldExit()) return;
-                    if (z["b"].toString() != RealInst::bankName (todo)) continue;
-                    std::unique_ptr<juce::AudioFormatReader> rd (ogg.createReaderFor (
-                        new juce::MemoryInputStream (blob + (int) z["o"], (size_t) (int) z["s"], false), true));
-                    if (rd == nullptr) continue;
-                    RealZone r;
-                    r.note = (int) z["n"]; r.layer = (int) z["l"];
-                    r.root = (double) r.note + (double) z["t"];
-                    r.gain = (float) (double) z["g"] / 32767.0f;
-                    r.sampleRate = rd->sampleRate;
-                    r.len = (int) rd->lengthInSamples;
-                    r.ch = (int) juce::jlimit (1u, 2u, rd->numChannels);
-                    r.loopStart = (int) z["ls"]; r.loopEnd = juce::jmin ((int) z["le"], r.len - 1);
-                    juce::AudioBuffer<float> buf (r.ch, r.len);
-                    rd->read (&buf, 0, r.len, 0, true, r.ch > 1);
-                    r.d.resize ((size_t) r.len * (size_t) r.ch);
-                    for (int c = 0; c < r.ch; ++c)
-                    {
-                        const float* src = buf.getReadPointer (c);
-                        for (int s = 0; s < r.len; ++s)
-                            r.d[(size_t) (s * r.ch + c)] = (int16_t) juce::jlimit (-32767, 32767, juce::roundToInt (src[s] * 32767.0f));
-                    }
-                    bank.numLayers = juce::jmax (bank.numLayers, juce::jmin (maxLayers, r.layer + 1));
-                    bank.zones.push_back (std::move (r));
-                }
+                    if (z["b"].toString() == RealInst::bankName (todo)) jobs.push_back (&z);
+            std::vector<RealZone> done (jobs.size());
+            std::atomic<size_t> next { 0 };
+            auto work = [&]
+            {
+                juce::OggVorbisAudioFormat ogg;
+                for (size_t j = next++; j < jobs.size() && ! threadShouldExit(); j = next++) decode (ogg, *jobs[j], blob, done[j]);
+            };
+            {
+                std::vector<std::thread> helpers;                                  // hoechstens 4 Kerne, damit die DAW Luft hat
+                const int extra = juce::jlimit (0, 3, juce::jmin (juce::SystemStats::getNumCpus() - 1, (int) jobs.size() - 1));
+                for (int t = 0; t < extra; ++t) helpers.emplace_back (work);
+                work();
+                for (auto& t : helpers) t.join();
+            }
+            if (threadShouldExit()) return;
+            for (auto& zone : done)
+            {
+                if (zone.len <= 0) continue;
+                bank.numLayers = juce::jmax (bank.numLayers, juce::jmin (maxLayers, zone.layer + 1));
+                bank.zones.push_back (std::move (zone));
+            }
             for (int L = 0; L < maxLayers; ++L)
                 for (int n = 0; n < 128; ++n)
                 {
@@ -253,6 +273,7 @@ public:
         resoGain = 0.0f; tiltL = tiltR = 0.0f; pedal = false; vibPhase = 0.0;
         bend = wheel = aftertouch = 0.0f; expression = 1.0f;
         held.fill (false);
+        clearWaiting();
     }
 
     void setParams (const RealParams& q) { p = q; }
@@ -262,6 +283,7 @@ public:
         for (auto& v : voices) if (v.active) { if (hard) v.active = false; else release (v, 0.08f); }
         held.fill (false);
         pedal = false;
+        clearWaiting();
     }
 
     /** addiert auf L/R */
@@ -269,7 +291,14 @@ public:
     {
         if (! p.on && wasOn) allOff (false);
         wasOn = p.on;
-        bool any = false;
+        if (! p.on) clearWaiting();
+        else if (numWaiting > 0 && loaded())                          // Aufnahmen sind jetzt da: gehaltene Tasten nachholen
+        {
+            for (int k = 0; k < 128; ++k)
+                if (waiting[(size_t) k] > 0.0f) { const float v = waiting[(size_t) k]; waiting[(size_t) k] = 0.0f; noteOn (k, v); }
+            numWaiting = 0;
+        }
+        bool any = numWaiting > 0;
         for (auto& v : voices) any |= v.active;
         if (! p.on && ! any && resoGain < 1.0e-4f)
         {
@@ -305,6 +334,9 @@ private:
     };
 
     const RealInst::Info& info() const noexcept { return RealInst::list()[(size_t) juce::jlimit (0, (int) RealInst::list().size() - 1, p.inst)]; }
+
+    bool loaded() const noexcept { return bank.instrumentReady (p.inst); }
+    void clearWaiting() noexcept { waiting.fill (0.0f); numWaiting = 0; }
 
     void release (Voice& v, float seconds) { v.gate = false; v.attacking = false; v.relCoef = (float) std::exp (-1.0 / (juce::jmax (0.004f, seconds) * 0.33 * sr)); }
 
@@ -379,7 +411,12 @@ private:
     void noteOn (int key, float velIn)
     {
         const auto& in = info();
-        if (! bank.isReady (in.bankA)) return;
+        if (! loaded())                                               // laedt noch: Taste merken, sie klingt, sobald alles da ist
+        {
+            if (waiting[(size_t) key] <= 0.0f) ++numWaiting;
+            waiting[(size_t) key] = juce::jmax (0.01f, velIn);
+            return;
+        }
         const int note = key + p.octave * 12;
         if (note < 0 || note > 127) return;
         // gleiche Taste nochmal: alte Stimme klingt schnell ab
@@ -442,6 +479,7 @@ private:
     void noteOff (int key)
     {
         held[(size_t) key] = false;
+        if (waiting[(size_t) key] > 0.0f) { waiting[(size_t) key] = 0.0f; --numWaiting; }
         for (auto& v : voices)
             if (v.active && v.gate && ! v.noise && v.key == key && ! v.pedalHeld)
             {
@@ -564,6 +602,8 @@ private:
     std::array<Voice, numVoices> voices;
     std::vector<float> bufL, bufR, mono;
     std::array<bool, 128> held {};
+    std::array<float, 128> waiting {};                                // Tasten, die waehrend des Ladens gedrueckt wurden
+    int numWaiting = 0;
     static constexpr int numCombs = 12;
     struct Comb { std::vector<float> buf; int pos = 0; float lp = 0.0f; };
     std::array<Comb, numCombs> combs;

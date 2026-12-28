@@ -53,7 +53,7 @@ public:
 
         model->b.setTooltip ("Klangmodell der KEYS-Ebene - alles synthetisch nachgebaut, keine Aufnahmen");
         variant.setTooltip ("Clav: Tonschalter - Tine: Bauart - Tonewheel: Zugriegel - Orgel: Orgelwelt - FM: Patch - Harp: Mikrofon");
-        fx->b.setTooltip ("Effekt nur fuer die KEYS-Ebene (Leslie: Mod-Rad oder Rate > 50 % = schnell)");
+        fx->b.setTooltip (juce::String::fromUTF8 ("Effekt nur für die KEYS-Ebene (Leslie: Mod-Rad oder Rate > 50 % = schnell)"));
         wheel->b.setTooltip ("Was das Mod-Rad mit der KEYS-Ebene macht");
         tSrc->b.setTooltip ("Was den Vokal der Talkbox steuert (U - O - A - E - I)");
         refresh (true);

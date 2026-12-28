@@ -144,6 +144,25 @@ private:
     std::function<void (float)> onMove;
 };
 
+/** Klangwahl: wie ComboBox, laedt aber auch denselben Klang noch mal (so kommt man nach dem Schrauben zurueck zum Original) */
+struct PresetCombo : public juce::ComboBox
+{
+    void showPopup() override
+    {
+        auto menu = *getRootMenu();
+        menu.setLookAndFeel (&getLookAndFeel());
+        for (juce::PopupMenu::MenuItemIterator it (menu, true); it.next();) it.getItem().isTicked = it.getItem().itemID != 0 && it.getItem().itemID == getSelectedId();
+        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMinimumWidth (getWidth()).withMaximumNumColumns (1).withItemThatMustBeVisible (getSelectedId()),
+                            [safe = juce::Component::SafePointer<PresetCombo> (this)] (int r) { if (safe != nullptr) { safe->hidePopup(); safe->pick (r); } });
+    }
+    void pick (int id)
+    {
+        if (id == 0) return;
+        if (id == getSelectedId()) { if (onChange) onChange(); }
+        else setSelectedId (id, juce::sendNotificationSync);
+    }
+};
+
 // ---------------------------------------------------------------------------
 //  Gesamte Oberflaeche in fester Groesse (1160 x 720); das Editor-Fenster skaliert sie
 class K55Main : public juce::Component, public juce::FileDragAndDropTarget, private juce::Timer
@@ -192,6 +211,9 @@ private:
     void presetSelected();
     void stepPreset (int delta);
     void savePresetDialog();
+    void storePreset (const juce::String& name, const juce::String& cat);
+    void ownSoundMenu (const juce::File& file);
+    void ask (const juce::String& title, const juce::String& text, const juce::String& yes, std::function<void()> then);
     void timerCallback() override;
     int dropTarget (int x, int y) const;
 
@@ -201,9 +223,11 @@ private:
     std::map<std::string, std::unique_ptr<Knob>>   knobs;
     std::map<std::string, std::unique_ptr<Choice>> choices;
 
-    juce::ComboBox   presetBox, sizeBox;
+    PresetCombo      presetBox;
+    juce::ComboBox   sizeBox;
     juce::TextButton prevButton { "<" }, nextButton { ">" }, saveButton { "Speichern" };
     juce::Array<juce::File> userPresets;
+    bool menuHasSample = false;
     int lastPresetVersion = -1;
 
     OutputMeter outMeter;

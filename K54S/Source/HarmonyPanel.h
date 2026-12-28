@@ -16,8 +16,8 @@ public:
         level   = &knob (ParamID::harmLevel, ParamChoices::u8 ("Lautstärke"));
         const char* ids[]   { ParamID::harm3, ParamID::harm5, ParamID::harm7, ParamID::harm9, ParamID::harmOctUp, ParamID::harmOctDn };
         const char* names[] { "Terz", "Quinte", "Septime", "None", "Oktave +", "Oktave -" };
-        const char* tips[]  { "Terz dazu (leitereigen: Dur oder Moll passend zur Tonart)", "Quinte dazu", "Septime dazu (Jazz/Soul-Farbe)",
-                              "None dazu (9, offener Klang)", "Grundton eine Oktave hoeher", "Grundton eine Oktave tiefer (Bass-Fundament)" };
+        const juce::String tips[]  { "Terz dazu (leitereigen: Dur oder Moll passend zur Tonart)", "Quinte dazu", "Septime dazu (Jazz/Soul-Farbe)",
+                              "None dazu (9, offener Klang)", juce::String::fromUTF8 ("Grundton eine Oktave höher"), "Grundton eine Oktave tiefer (Bass-Fundament)" };
         for (int i = 0; i < 6; ++i) voices[i] = &toggle (ids[i], names[i], tips[i]);
         for (auto* c : { key, scale, voicing }) c->b.onChange = [this] { repaint (secChord); };
         startTimerHz (15);

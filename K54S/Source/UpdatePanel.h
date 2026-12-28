@@ -125,7 +125,7 @@ public:
         if (s.phase == K54SUpdater::Phase::WaitingForBrowser && s.verifyCode.isNotEmpty())
         {
             g.setColour (creamDim);
-            g.setFont (juce::FontOptions (14.0f));
+            g.setFont (K54Fonts::text (14.0f));
             g.drawText (juce::String::fromUTF8 ("Im Browser hat sich keller54.de geöffnet. Code vergleichen und bestätigen:"), na.removeFromTop (22), juce::Justification::centredLeft);
             g.setColour (gold);
             g.setFont (K54Fonts::make (K54Fonts::syncopateBold(), 30.0f, 0.25f));
@@ -134,8 +134,8 @@ public:
         else
         {
             g.setColour (creamDim);
-            g.setFont (juce::FontOptions (14.0f));
-            const auto txt = s.notes.isNotEmpty() ? "Neu in " + s.latest + ":\n" + s.notes
+            g.setFont (K54Fonts::text (14.0f));
+            const auto txt = s.notes.isNotEmpty() ? headline (s)
                                                   : juce::String ("Neue Versionen des K-54 Synth gibt es kostenlos auf keller54.de. "
                                                                   "Einmal anmelden, dann reicht ein Klick zum Aktualisieren. "
                                                                   "Deine Einstellungen, Presets und Samples bleiben dabei erhalten.");
@@ -153,7 +153,7 @@ public:
         }
 
         g.setColour (s.phase == K54SUpdater::Phase::Error ? juce::Colour (0xffE0554B) : cream);
-        g.setFont (juce::FontOptions (13.5f));
+        g.setFont (K54Fonts::text (13.5f));
         g.drawText (s.message, statusArea, juce::Justification::centredLeft, true);
     }
 
@@ -164,6 +164,19 @@ public:
     }
 
 private:
+    /** die ersten Punkte der neuesten Version (die Notizen auf keller54.de sind viel laenger) */
+    static juce::String headline (const K54SUpdater::Snapshot& s)
+    {
+        juce::StringArray out;
+        for (auto l : juce::StringArray::fromLines (s.notes))
+        {
+            l = l.trim();
+            if (l.startsWith ("---")) break;
+            if (l.startsWith ("-") && out.size() < 4) out.add (juce::String::fromUTF8 ("\xe2\x80\xa2 ") + (l.length() > 92 ? l.substring (1, 90).trim() + juce::String::fromUTF8 (" \xe2\x80\xa6") : l.substring (1).trim()));
+        }
+        return "Neu in " + s.latest + ":\n" + (out.isEmpty() ? s.notes.substring (0, 300) : out.joinIntoString ("\n"));
+    }
+
     void timerCallback() override { refresh(); }
 
     void refresh()

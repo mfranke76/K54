@@ -215,7 +215,7 @@ private:
         const auto v = getJson ("latest?product=" + product() + "&platform=" + platformName(), {}, {}, st);
         if (st != 200 || ! v.isObject())
         {
-            set (Phase::Error, st == 0 ? "keller54.de ist nicht erreichbar. Internetverbindung pruefen."
+            set (Phase::Error, st == 0 ? juce::String::fromUTF8 ("keller54.de ist nicht erreichbar. Internetverbindung prüfen.")
                                        : "Update-Server antwortet nicht richtig (" + juce::String (st) + ").");
             return false;
         }
@@ -240,7 +240,7 @@ private:
         {
             const auto s = get();
             set (Phase::Idle, s.latest.isEmpty() ? "Noch keine Version auf keller54.de."
-                              : (s.updateAvailable ? "Version " + s.latest + " ist verfuegbar."
+                              : (s.updateAvailable ? "Version " + s.latest + juce::String::fromUTF8 (" ist verfügbar.")
                                                    : "Du hast die aktuelle Version."));
         }
         return true;
@@ -256,7 +256,7 @@ private:
         const auto start = getJson ("device/start", juce::JSON::toString (juce::var (body), true), {}, st);
         if (st != 200 || ! start.isObject())
         {
-            set (Phase::Error, "Anmeldung nicht moeglich (keller54.de nicht erreichbar).");
+            set (Phase::Error, juce::String::fromUTF8 ("Anmeldung nicht möglich (keller54.de nicht erreichbar)."));
             return;
         }
         const auto deviceCode = start["device_code"].toString();
@@ -268,7 +268,7 @@ private:
             state.verifyCode = start["user_code"].toString();
         }
         juce::MessageManager::callAsync ([verifyUrl] { juce::URL (verifyUrl).launchInDefaultBrowser(); });
-        set (Phase::WaitingForBrowser, "Bitte im Browser anmelden und die Verbindung bestaetigen ...");
+        set (Phase::WaitingForBrowser, juce::String::fromUTF8 ("Bitte im Browser anmelden und die Verbindung bestätigen ..."));
 
         const auto until = juce::Time::getMillisecondCounter() + (juce::uint32) expires * 1000;
         while (! threadShouldExit() && juce::Time::getMillisecondCounter() < until)
@@ -310,7 +310,7 @@ private:
         {
             const auto page = accountPage();
             juce::MessageManager::callAsync ([page] { juce::URL (page).launchInDefaultBrowser(); });
-            set (Phase::Done, "Der Windows-Installer wird auf keller54.de angeboten - die Seite wurde geoeffnet.");
+            set (Phase::Done, juce::String::fromUTF8 ("Der Windows-Installer wird auf keller54.de angeboten - die Seite wurde geöffnet."));
             return;
         }
        #endif
@@ -338,7 +338,7 @@ private:
                 const juce::ScopedLock sl (lock);
                 state.loggedIn = false;
             }
-            set (Phase::Error, code == 401 ? "Anmeldung ist nicht mehr gueltig. Bitte neu anmelden."
+            set (Phase::Error, code == 401 ? juce::String::fromUTF8 ("Anmeldung ist nicht mehr gültig. Bitte neu anmelden.")
                                            : "Download fehlgeschlagen (" + juce::String (code) + ").");
             return;
         }
@@ -369,14 +369,14 @@ private:
             if (! got.equalsIgnoreCase (expectedSha))
             {
                 part.deleteFile();
-                set (Phase::Error, "Die Datei ist beschaedigt angekommen. Bitte erneut versuchen.");
+                set (Phase::Error, juce::String::fromUTF8 ("Die Datei ist beschädigt angekommen. Bitte erneut versuchen."));
                 return;
             }
         }
         target.deleteFile();
         part.moveFileTo (target);
 
-        set (Phase::Installing, "Installer wird geoeffnet ...", 1.0);
+        set (Phase::Installing, juce::String::fromUTF8 ("Installer wird geöffnet ..."), 1.0);
         install (target);
     }
 
@@ -413,7 +413,7 @@ private:
         }
        #endif
         dmg.startAsProcess();   // Fallback: Datei im Finder/Explorer oeffnen
-        set (Phase::Done, "Installer liegt in Downloads und wurde geoeffnet: " + dmg.getFileName());
+        set (Phase::Done, juce::String::fromUTF8 ("Installer liegt in Downloads und wurde geöffnet: ") + dmg.getFileName());
     }
 
     // ---------------------------------------------------------------- Profilbild

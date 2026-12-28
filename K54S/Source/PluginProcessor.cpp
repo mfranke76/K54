@@ -9,7 +9,10 @@ K55Processor::K55Processor()
       apvts (*this, nullptr, "K55", createParameterLayout())
 {
     formats.registerBasicFormats();
-    loadFactoryPreset (0);
+    // Startklang: der Konzertfluegel, damit es beim ersten Oeffnen gleich nach etwas klingt
+    int first = 0;
+    for (size_t i = 0; i < getFactoryPresets().size(); ++i) if (juce::String (getFactoryPresets()[i].name) == "Konzertfluegel") first = (int) i;
+    loadFactoryPreset (first);
     startTimerHz (10);
 }
 
@@ -533,6 +536,7 @@ bool K55Processor::loadSampleFile (const juce::File& f, juce::String& error)
     auto s = SampleData::load (f, formats, error);
     if (s == nullptr) return false;
     sample = s;
+    missingSample = {};
     undoStack.clear();
     redoStack.clear();
     editFile = juce::File();
@@ -545,7 +549,7 @@ bool K55Processor::loadWavetableFile (const juce::File& f, juce::String& error)
     auto s = SampleData::load (f, formats, error);
     if (s == nullptr) return false;
     auto wt = Wavetable::fromAudio (s->audio, s->name);
-    if (wt == nullptr) { error = "Daraus laesst sich keine Wavetable bauen."; return false; }
+    if (wt == nullptr) { error = juce::String::fromUTF8 ("Daraus lässt sich keine Wavetable bauen."); return false; }
     userWT = wt;
     userWTFile = f;
     userWTFromSample = false;
@@ -957,9 +961,17 @@ void K55Processor::writeSourceInfo (juce::ValueTree& tree) const
 void K55Processor::restoreSources (const juce::ValueTree& tree)
 {
     juce::String err;
-    const juce::File sf (tree.getProperty ("samplePath", "").toString());
+    const auto storedPath = tree.getProperty ("samplePath", "").toString();
+    juce::File sf (storedPath);
+    missingSample = {};
     if (tree.hasProperty ("samplePath"))
     {
+        if (storedPath.isNotEmpty() && ! sf.existsAsFile())            // Projekt von einem anderen Rechner: im eigenen Sample-Ordner suchen
+        {
+            const auto fileName = storedPath.replaceCharacter ('\\', '/').fromLastOccurrenceOf ("/", false, false);
+            sf = getSampleFolder().getChildFile (fileName);
+            if (! sf.existsAsFile()) { missingSample = fileName; sample.reset(); }
+        }
         if (tree.getProperty ("samplePath", "").toString().isEmpty()) sample.reset();
         else if (sf.existsAsFile() && (sample == nullptr || sample->file != sf)) loadSampleFile (sf, err);
     }
@@ -991,6 +1003,19 @@ bool K55Processor::saveUserPreset (const juce::String& name, const juce::String&
         }
     }
     return false;
+}
+
+bool K55Processor::renameUserPreset (const juce::File& file, const juce::String& newName)
+{
+    const auto target = file.getSiblingFile (juce::File::createLegalFileName (newName)).withFileExtension ("k54spreset");
+    if (target == file) return true;
+    auto xml = juce::XmlDocument::parse (file);
+    if (xml == nullptr || (target.existsAsFile() && ! target.getFileName().equalsIgnoreCase (file.getFileName()))) return false;
+    const auto oldName = xml->getStringAttribute ("presetName");
+    xml->setAttribute ("presetName", newName);
+    if (! xml->writeTo (file) || ! file.moveFileTo (target)) return false;
+    if (presetName == oldName) { presetName = newName; ++presetVersion; }
+    return true;
 }
 
 bool K55Processor::loadUserPreset (const juce::File& file)

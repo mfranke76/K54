@@ -40,6 +40,7 @@ public:
     void loadFactoryPreset (int index);
     bool saveUserPreset (const juce::String& name, const juce::String& category);
     bool loadUserPreset (const juce::File& file);
+    bool renameUserPreset (const juce::File& file, const juce::String& newName);
     static juce::File getUserPresetFolder();
     static juce::File getSampleFolder();
     juce::Array<juce::File> getUserPresets() const;
@@ -50,6 +51,7 @@ public:
     /** wie loadSampleFile, stellt danach alles so ein, dass der Sound sofort spielbar ist */
     bool importSample (const juce::File& f, juce::String& error);
     void makeSamplePlayable();
+    juce::String missingSample;                        // Datei aus Projekt/Klang nicht gefunden (fuer den Hinweis)
     bool loadWavetableFile (const juce::File& f, juce::String& error);
     void sampleToWavetable();
     void clearSample();
@@ -102,6 +104,7 @@ public:
     void setScreenWheel (float v) { uiMod = v;   uiModDirty = true; }
     bool isPianoLoading() const   { return loadingNow.load(); }        // Aufnahmen werden gerade entpackt
     void ensureInstruments();
+    void preloadPiano() { realBank->ensureInstrument (RealInst::iGrand); }
     /** Grundton des Samples erkennen (Hz -> MIDI), -1 = kein klarer Ton */
     static double detectNote (const juce::AudioBuffer<float>& audio, double sampleRate);
     std::atomic<float> lastDetected { -1.0f };

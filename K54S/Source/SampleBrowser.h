@@ -35,8 +35,8 @@ public:
         autoBtn.setClickingTogglesState (true);
         autoBtn.setToggleState (true, juce::dontSendNotification);
         autoBtn.setTooltip ("An: Klick auf eine Datei spielt sie sofort vor");
-        playBtn.setTooltip ("Ausgewaehlte Datei vorhoeren / stoppen");
-        loadBtn.setTooltip ("Ausgewaehlte Datei als Sample laden (oder Doppelklick)");
+        playBtn.setTooltip (juce::String::fromUTF8 ("Ausgewählte Datei vorhören / stoppen"));
+        loadBtn.setTooltip (juce::String::fromUTF8 ("Ausgewählte Datei als Sample laden (oder Doppelklick)"));
         addBtn.setTooltip ("Eigenen Ordner zur Liste hinzufuegen");
         playBtn.onClick = [this] { if (proc.previewPlaying.load()) proc.stopPreview(); else previewSelected(); };
         loadBtn.onClick = [this] { loadSelected(); };
@@ -119,7 +119,7 @@ private:
         add ("Logic Apple Loops", loops);
         add ("Logic Sound Library", logicLib);
         add ("Sample-Platten", volSamples);
-        add ("K-54 S Aufnahmen", { K55Processor::getSampleFolder() });
+        add ("Meine Aufnahmen", { K55Processor::getSampleFolder() });
         add ("Musik", { juce::File::getSpecialLocation (juce::File::userMusicDirectory) });
 
         if (auto xml = juce::XmlDocument::parse (settingsFile()))

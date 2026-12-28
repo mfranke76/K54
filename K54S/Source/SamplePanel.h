@@ -215,9 +215,10 @@ public:
             if (x < inner.getX() - 1.0f || x > inner.getRight() + 1.0f) return;
             g.setColour (c);
             g.fillRect (x - 1.0f, b.getY() + 2.0f, 2.0f, b.getHeight() - 4.0f);
-            g.fillRect (x - 1.0f, b.getY() + 2.0f, 8.0f, 2.0f);
+            const bool leftSide = x > inner.getRight() - 40.0f;              // am rechten Rand steht die Fahne links
+            g.fillRect (leftSide ? x - 7.0f : x - 1.0f, b.getY() + 2.0f, 8.0f, 2.0f);
             g.setFont (K54Fonts::make (K54Fonts::syncopateBold(), 8.0f, 0.1f));
-            g.drawText (t, juce::Rectangle<float> (x + 3.0f, b.getY() + 5.0f, 40.0f, 12.0f), juce::Justification::centredLeft);
+            g.drawText (t, juce::Rectangle<float> (leftSide ? x - 43.0f : x + 3.0f, b.getY() + 5.0f, 40.0f, 12.0f), leftSide ? juce::Justification::centredRight : juce::Justification::centredLeft);
         };
         marker (st, cream, "S");
         marker (en, cream, "E");
@@ -551,21 +552,21 @@ public:
         loopSt  = &knob (ParamID::smpLoopStart, "Loop-Start");
         loop    = &choice (ParamID::smpLoop, "Loop");
         root    = &knob (ParamID::smpRoot, "Grundton");
-        keyTrk  = &toggle (ParamID::smpKeyTrack, "Folgt Tasten", "An: Sample folgt der Tastatur (chromatisch). Aus: immer Originaltonhoehe");
+        keyTrk  = &toggle (ParamID::smpKeyTrack, "Folgt Tasten", juce::String::fromUTF8 ("An: Sample folgt der Tastatur (chromatisch). Aus: immer Originaltonhöhe"));
         oneShot = &toggle (ParamID::smpOneShot, "Ganz abspielen", "Sample spielt nach dem Loslassen der Taste zu Ende (nur ohne Loop)");
         volume  = &knob (ParamID::smpGain, "Pegel", true);
-        volume->s.setTooltip ("Lautstaerke des Samples (-24 bis +24 dB). Doppelklick = 0 dB");
+        volume->s.setTooltip (juce::String::fromUTF8 ("Lautstärke des Samples (-24 bis +24 dB). Doppelklick = 0 dB"));
 
         // Bearbeiten wie in einer DAW
         using SE = K55Processor::SampleEdit;
         struct EB { juce::TextButton* b; SE op; const char* tip; };
         for (auto& x : { EB { &trimBtn,  SE::trim,      "Nur die Auswahl behalten (Rest wegschneiden)" },
-                         EB { &cutBtn,   SE::cut,       "Auswahl herausschneiden, der Rest rueckt zusammen (Taste Entf)" },
+                         EB { &cutBtn,   SE::cut,       "Auswahl herausschneiden, der Rest rückt zusammen (Taste Entf)" },
                          EB { &muteBtn,  SE::silence,   "Auswahl stumm schalten" },
                          EB { &fadeInBtn, SE::fadeIn,   "Auswahl einblenden" },
                          EB { &fadeOutBtn, SE::fadeOut, "Auswahl ausblenden" },
-                         EB { &normBtn,  SE::normalize, "Auswahl (oder ganzes Sample) auf volle Lautstaerke bringen (-0,3 dB Spitze)" },
-                         EB { &revBtn,   SE::reverse,   "Auswahl (oder ganzes Sample) rueckwaerts" } })
+                         EB { &normBtn,  SE::normalize, "Auswahl (oder ganzes Sample) auf volle Lautstärke bringen (-0,3 dB Spitze)" },
+                         EB { &revBtn,   SE::reverse,   "Auswahl (oder ganzes Sample) rückwärts" } })
         {
             addAndMakeVisible (x.b);
             x.b->setTooltip (ParamChoices::u8 (x.tip));
@@ -579,7 +580,7 @@ public:
         zoomInBtn.setTooltip ("Hineinzoomen (auch Mausrad / Trackpad)");
         zoomOutBtn.setTooltip ("Herauszoomen");
         zoomAllBtn.setTooltip ("Ganzes Sample zeigen; mit Auswahl: auf die Auswahl zoomen");
-        selToMarkBtn.setTooltip ("Start- und End-Marke auf die Auswahl setzen (das Sample bleibt unveraendert)");
+        selToMarkBtn.setTooltip (juce::String::fromUTF8 ("Start- und End-Marke auf die Auswahl setzen (das Sample bleibt unverändert)"));
         undoBtn.onClick     = [this] { wave.undo(); updateEditButtons(); };
         redoBtn.onClick     = [this] { wave.redo(); updateEditButtons(); };
         zoomInBtn.onClick   = [this] { wave.zoomBy (0.5); };
@@ -595,7 +596,7 @@ public:
         inMode  = &choice (ParamID::inMode, "Eingang");
         inGain  = &knob (ParamID::inGain, "Pegel", true);
         inAuto  = &toggle (ParamID::inAuto, "Auto-Start", "Aufnahme startet erst, wenn ein Signal kommt");
-        inMon   = &toggle (ParamID::inMonitor, "Mithören", "Eingang mithoeren");
+        inMon   = &toggle (ParamID::inMonitor, ParamChoices::u8 ("Mithören"), ParamChoices::u8 ("Eingang mithören"));
 
         for (auto* b : { &loadBtn, &recBtn, &stopBtn, &toWtBtn, &clearBtn, &wtLoadBtn, &osc1Btn, &osc2Btn, &osc3Btn })
             addAndMakeVisible (b);
@@ -782,6 +783,7 @@ private:
             case K55Processor::recFinished: return "Speichere ...";
             default: break;
         }
+        if (lastError.isEmpty() && proc.missingSample.isNotEmpty()) return ParamChoices::u8 ("Datei nicht gefunden: ") + proc.missingSample;
         return lastError;
     }
     juce::Colour recColour() const
@@ -830,7 +832,7 @@ private:
         if (st != lastRec || st == K55Processor::recRunning || st == K55Processor::recArmed) { lastRec = st; repaint (recInfo); }
 
         const int sv = proc.sourceVersion.load();
-        if (sv != lastSource) { lastSource = sv; wave.repaint(); }
+        if (sv != lastSource) { lastSource = sv; wave.repaint(); repaint (recInfo); }
 
         // Wavetable-Ansicht fuer den gewaehlten Oszillator
         static const char* wIds[] { ParamID::osc1Wave, ParamID::osc2Wave, ParamID::osc3Wave };
