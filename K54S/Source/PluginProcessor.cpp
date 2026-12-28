@@ -308,9 +308,9 @@ void K55Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuf
     src.tables[ParamChoices::userTable] = audioWT != nullptr ? audioWT.get() : factory->tables[0].get();
     src.sample = audioSample.get();
     src.piano = &realBank.get();
+    ensureInstruments();                              // nur Marken setzen, geladen wird im eigenen Thread
     if (isNonRealtime())                              // beim Export darf nichts fehlen: kurz auf die Aufnahmen warten
     {
-        ensureInstruments();
         for (int w = 0; w < 1500 && loadingNow.load(); ++w) { juce::Thread::sleep (10); ensureInstruments(); }
     }
 

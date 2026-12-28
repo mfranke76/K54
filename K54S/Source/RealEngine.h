@@ -97,14 +97,15 @@ class RealBank : private juce::Thread
 {
 public:
     static constexpr int maxLayers = 4;
-    RealBank() : juce::Thread ("K-54 Synth Instrumente") { for (auto& b : banks) for (auto& m : b.map) m.fill (-1); }
+    RealBank() : juce::Thread ("K-54 Synth Instrumente") { for (auto& b : banks) for (auto& m : b.map) m.fill (-1); startThread (juce::Thread::Priority::normal); }
     ~RealBank() override { stopThread (8000); }
 
-    /** laedt eine Bank im Hintergrund (Message-Thread) */
+    /** laedt eine Bank im Hintergrund. Setzt nur eine Marke, darf also auch aus dem Audio-Thread kommen -
+        manche Hosts (Audio Unit ohne offenes Fenster) lassen den Message-Thread nicht laufen */
     void ensureLoaded (int bank)
     {
-        if (! juce::isPositiveAndBelow (bank, (int) RealInst::numBanks) || banks[(size_t) bank].wanted.exchange (true)) return;
-        if (isThreadRunning()) notify(); else startThread();
+        if (juce::isPositiveAndBelow (bank, (int) RealInst::numBanks) && ! banks[(size_t) bank].wanted.load (std::memory_order_relaxed))
+            banks[(size_t) bank].wanted.store (true);
     }
     void ensureInstrument (int inst)
     {
@@ -196,7 +197,7 @@ private:
             int todo = -1;
             for (int b = 0; b < RealInst::numBanks && todo < 0; ++b)
                 if (banks[(size_t) b].wanted && ! banks[(size_t) b].ready) todo = b;
-            if (todo < 0) { wait (-1); continue; }
+            if (todo < 0) { wait (30); continue; }
             auto& bank = banks[(size_t) todo];
             std::vector<const juce::var*> jobs;
             if (list != nullptr)

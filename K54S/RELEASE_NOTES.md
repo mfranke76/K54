@@ -5,7 +5,7 @@ Aus dem K-54 S wird der K-54 Synth. Deine Presets, Samples und Projekte bleiben 
 Neu in 2.0.1 – alles einmal durchgeprüft:
 - Die Pfeile neben der Klangwahl blieben beim Startklang „Init“ hängen, jetzt blätterst du durch alle Klänge
 - Der Synth startet mit dem Konzertflügel statt mit einem leeren Klang
-- Spielst du direkt nach dem Umschalten auf ein Instrument, bleibt der erste Ton nicht mehr stumm, und die Instrumente laden schneller
+- Spielst du direkt nach dem Umschalten auf ein Instrument, bleibt der erste Ton nicht mehr stumm. Die Instrumente laden schneller und auch dann, wenn das Fenster zu ist
 - Einspielen in der App: Der Eingang ist nicht mehr stumm geschaltet
 - Klänge, die einen eigenen Sound brauchen, erscheinen erst, wenn einer geladen ist
 - Denselben Klang noch mal wählen stellt ihn wieder auf den Ausgangszustand

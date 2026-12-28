@@ -36,14 +36,15 @@ for path in map(os.path.abspath, sys.argv[1:]):
     if inst:
         par = p.parameters[inst]; silent = []
         for v in list(par.valid_values):
-            setattr(p, inst, v); b = p(notes([72, 60, 48]), duration=1.2, sample_rate=SR)
+            setattr(p, inst, v); p([], duration=0.1, sample_rate=SR); time.sleep(0.8)      # wie live: umschalten, dann spielen
+            b = p(notes([72, 60, 48]), duration=1.2, sample_rate=SR)
             if np.abs(b).max() < 0.01: silent.append(str(v))
         say(not silent, f"{len(par.valid_values)} Instrumente gespielt, stumm: {silent or 'keins'}")
     else: print("     Parameter:", [k for k in names if "inst" in k])
     # Zustand speichern und in eine zweite Instanz laden
     state = p.raw_state
     q = load_plugin(path, plugin_name="K-54 Synth") if path.endswith(".component") else load_plugin(path)
-    q.raw_state = state; b = q(notes([60]), duration=1.0, sample_rate=SR); say(np.abs(b).max() > 0.01, "zweite Instanz spielt mit uebernommenem Projekt")
+    q.raw_state = state; q([], duration=0.1, sample_rate=SR); time.sleep(0.8); b = q(notes([60]), duration=1.0, sample_rate=SR); say(np.abs(b).max() > 0.01, "zweite Instanz spielt mit uebernommenem Projekt")
     # nach dem Loslassen wird es still
     c = p(notes([60, 64, 67], length=0.5), duration=12.0, sample_rate=SR); say(np.abs(c[:, -SR // 2:]).max() < 0.002, "wird nach dem Loslassen still")
     t = time.time(); p(notes([36, 48, 55, 60, 64, 67, 72, 76], length=9), duration=10.0, sample_rate=SR); d = time.time() - t
