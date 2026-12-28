@@ -1,6 +1,6 @@
 """Laedt das fertige Plugin wie eine DAW und spielt darauf (Mac, Windows, Linux).
    python host_test.py <Pfad zu 'K-54 Synth.vst3' oder .component> [weitere ...]"""
-import sys, time
+import os, sys, time
 import numpy as np
 from mido import Message
 from pedalboard import load_plugin
@@ -20,7 +20,7 @@ def hz(x, sr):
     return f[np.argmax(s)]
 
 SR = 48000
-for path in sys.argv[1:]:
+for path in map(os.path.abspath, sys.argv[1:]):
     print("==", path)
     p = load_plugin(path, plugin_name="K-54 Synth") if path.endswith(".component") else load_plugin(path)
     say(p.is_instrument, "als Instrument erkannt")
