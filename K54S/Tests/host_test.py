@@ -36,12 +36,14 @@ for path in map(os.path.abspath, sys.argv[1:]):
     if inst:
         par = p.parameters[inst]; silent = []
         for v in list(par.valid_values):
+            if str(v) == "Eigenes Instrument" or str(v).isdigit(): continue      # ohne geladene Datei still
             setattr(p, inst, v); p([], duration=0.1, sample_rate=SR); time.sleep(0.8)      # wie live: umschalten, dann spielen
             b = p(notes([72, 60, 48]), duration=1.2, sample_rate=SR)
             if np.abs(b).max() < 0.01: silent.append(str(v))
         say(not silent, f"{len(par.valid_values)} Instrumente gespielt, stumm: {silent or 'keins'}")
     else: print("     Parameter:", [k for k in names if "inst" in k])
     # Zustand speichern und in eine zweite Instanz laden
+    if inst: setattr(p, inst, next(v for v in par.valid_values if 'Steinway' in str(v)))
     state = p.raw_state
     q = load_plugin(path, plugin_name="K-54 Synth") if path.endswith(".component") else load_plugin(path)
     q.raw_state = state; q([], duration=0.1, sample_rate=SR); time.sleep(0.8); b = q(notes([60]), duration=1.0, sample_rate=SR); say(np.abs(b).max() > 0.01, "zweite Instanz spielt mit uebernommenem Projekt")

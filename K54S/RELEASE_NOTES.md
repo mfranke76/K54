@@ -1,6 +1,12 @@
-K-54 Synth 2.0.1 · Keller54 · by Frank E. (Beta)
+K-54 Synth 2.1 · Keller54 · by Frank E. (Beta)
 
 Aus dem K-54 S wird der K-54 Synth. Deine Presets, Samples und Projekte bleiben erhalten, die alte Version wird beim Installieren ersetzt.
+
+Neu in 2.1 – mehr Flügel und eigene Instrumente:
+- Sieben neue Kacheln bei den Klavieren: Flügel Steinway B, Flügel Kawai, Brillanter Flügel, Klavier Yamaha, Klavier Knight, Cembalo und dein eigenes Instrument
+- Ganze Instrumente laden: SFZ, Decent Sampler, ZIP oder ein Ordner mit Aufnahmen. So kannst du zum Beispiel einen Schimmel-Flügel aus dem Netz selbst laden. Einfach ins Fenster ziehen
+- Neun neue Klänge, von Steinway B Konzert bis Knight Rock n Roll
+- Bei jedem Klavier steht jetzt, an welchem Instrument es aufgenommen wurde
 
 Neu in 2.0.1 – alles einmal durchgeprüft:
 - Die Pfeile neben der Klangwahl blieben beim Startklang „Init“ hängen, jetzt blätterst du durch alle Klänge
@@ -26,7 +32,8 @@ Neu in 2.0:
 
 Projekte aus 1.x behalten Filter und Hüllkurven, nur der Hall und der Flügel klingen neu.
 
-Flügel: Salamander Grand Piano V3, Alexander Holm, CC BY 3.0. Orchester: VSCO 2 CE, CC0.
+Flügel: Salamander Grand Piano V3, Alexander Holm, CC BY 3.0. Orchester: VSCO 2 CE, CC0. Weitere Flügel, Klaviere und Cembalo: Versilian Community Sample Library (VCSL), CC0.
+Steinway, Kawai, Yamaha, Knight und Schimmel sind Marken ihrer Inhaber. Keller54 steht mit ihnen in keiner Verbindung.
 
 ---
 

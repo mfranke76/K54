@@ -3,6 +3,7 @@
 #include "Parameters.h"
 #include "SynthEngine.h"
 #include "KeysEngine.h"
+#include "InstrumentImport.h"
 #include "Presets.h"
 #include "Harmonizer.h"
 #include "MidiLearn.h"
@@ -104,6 +105,15 @@ public:
     void setScreenWheel (float v) { uiMod = v;   uiModDirty = true; }
     bool isPianoLoading() const   { return loadingNow.load(); }        // Aufnahmen werden gerade entpackt
     void ensureInstruments();
+    // ---- eigenes Instrument (SFZ, Decent Sampler, ZIP, Ordner)
+    void loadInstrument (const juce::File& source, bool selectIt);
+    juce::String getInstrumentName() const;             // leer = keins geladen
+    juce::String getInstrumentMessage() const;
+    std::atomic<bool> instrumentLoading { false };
+    std::atomic<float> instrumentProgress { 0.0f };
+    static juce::File getInstrumentFolder();
+    juce::CriticalSection sourceTextLock;
+    juce::String instrumentName, instrumentMessage, instrumentPath;
     void preloadPiano() { realBank->ensureInstrument (RealInst::iGrand); }
     /** Grundton des Samples erkennen (Hz -> MIDI), -1 = kein klarer Ton */
     static double detectNote (const juce::AudioBuffer<float>& audio, double sampleRate);
@@ -133,6 +143,10 @@ private:
     SynthParams sp;
     juce::SharedResourcePointer<RealBank> realBank;     // vor RealEngine anlegen
     RealEngine real { realBank.get() };
+    juce::SpinLock customLock;                          // schuetzt nur den Wechsel des eigenen Instruments
+    std::shared_ptr<CustomInstrument> customInst;
+    void setCustomInstrument (std::shared_ptr<CustomInstrument> next, bool stillLoading);
+    std::atomic<int> customJob { 0 };
     RealParams rp;
     void readRealParams();
     KeysEngine keys;

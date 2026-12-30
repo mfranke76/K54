@@ -19,6 +19,7 @@ K55Processor::K55Processor()
 K55Processor::~K55Processor()
 {
     stopTimer();
+    ++customJob;                                         // laufendes Laden abbrechen
     loaderPool.removeAllJobs (true, 3000);
 }
 
@@ -186,7 +187,53 @@ void K55Processor::ensureInstruments()
         realBank->ensureInstrument (inst);
         loading |= ! realBank->instrumentReady (inst);
     }
+    if (instrumentLoading.load() && raw (ParamID::realOn)->load() > 0.5f && juce::roundToInt (raw (ParamID::realInst)->load()) == RealInst::iCustom) loading = true;
     loadingNow = loading;
+}
+
+juce::File K55Processor::getInstrumentFolder() { return getSampleFolder().getSiblingFile ("K-54 Synth Instrumente"); }
+
+void K55Processor::setCustomInstrument (std::shared_ptr<CustomInstrument> next, bool stillLoading)
+{
+    std::shared_ptr<CustomInstrument> old;
+    {
+        const juce::SpinLock::ScopedLockType sl (customLock);
+        old = customInst;                                // Freigabe erst nach der Sperre
+        customInst = std::move (next);
+        real.setCustom (customInst.get(), stillLoading);
+    }
+}
+
+juce::String K55Processor::getInstrumentName() const { const juce::ScopedLock sl (sourceTextLock); return instrumentName; }
+juce::String K55Processor::getInstrumentMessage() const { const juce::ScopedLock sl (sourceTextLock); return instrumentMessage; }
+
+/** laedt im Hintergrund; Tasten, die waehrenddessen gedrueckt werden, klingen danach */
+void K55Processor::loadInstrument (const juce::File& source, bool selectIt)
+{
+    const int job = ++customJob;
+    { const juce::ScopedLock sl (sourceTextLock); instrumentPath = source.getFullPathName(); instrumentMessage = {}; instrumentName = source.getFileNameWithoutExtension(); }
+    instrumentProgress = 0.0f;
+    instrumentLoading = true;
+    setCustomInstrument (nullptr, true);
+    if (selectIt)
+    {
+        auto set = [this] (const char* id, float v) { if (auto* q = apvts.getParameter (id)) q->setValueNotifyingHost (q->convertTo0to1 (v)); };
+        set (ParamID::synthOn, 0.0f); set (ParamID::keysOn, 0.0f); set (ParamID::realOn, 1.0f);
+        set (ParamID::realInst, (float) RealInst::iCustom); set (ParamID::realOct, 2.0f);
+        presetTrim = 0.0f;
+        presetName = getInstrumentName();
+    }
+    ++presetVersion;
+    loaderPool.addJob ([this, job, source]
+    {
+        juce::String err;
+        auto inst = InstrumentImport::load (source, getInstrumentFolder(), err, [this, job] { return customJob.load() != job; }, instrumentProgress, detectNote);
+        if (customJob.load() != job) return;
+        { const juce::ScopedLock sl (sourceTextLock); instrumentMessage = err; if (inst != nullptr) instrumentName = inst->name; else instrumentName = {}; }
+        setCustomInstrument (inst, false);
+        instrumentLoading = false;
+        ++presetVersion;
+    });
 }
 
 void K55Processor::readKeysParams()
@@ -311,7 +358,7 @@ void K55Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuf
     ensureInstruments();                              // nur Marken setzen, geladen wird im eigenen Thread
     if (isNonRealtime())                              // beim Export darf nichts fehlen: kurz auf die Aufnahmen warten
     {
-        for (int w = 0; w < 1500 && loadingNow.load(); ++w) { juce::Thread::sleep (10); ensureInstruments(); }
+        for (int w = 0; w < (instrumentLoading.load() ? 12000 : 1500) && loadingNow.load(); ++w) { juce::Thread::sleep (10); ensureInstruments(); }
     }
 
     readParams();
@@ -339,7 +386,10 @@ void K55Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuf
     // ---- 4c) Echte Instrumente (Fluegel, Streicher, Blaeser ...) dazu
     readRealParams();
     real.setParams (rp);
-    real.render (synthView.getWritePointer (0), synthView.getWritePointer (1), n, midi);
+    {
+        const juce::SpinLock::ScopedTryLockType sl (customLock);          // nur waehrend das eigene Instrument getauscht wird kurz belegt
+        if (sl.isLocked()) real.render (synthView.getWritePointer (0), synthView.getWritePointer (1), n, midi);
+    }
     voicesActive = engine.activeVoices() + keys.activeVoices() + real.activeVoices();
     bendOut = engine.getBend();
     modOut = engine.getModWheel();
@@ -956,6 +1006,7 @@ void K55Processor::writeSourceInfo (juce::ValueTree& tree) const
     tree.setProperty ("samplePath", sample != nullptr ? sample->file.getFullPathName() : juce::String(), nullptr);
     tree.setProperty ("wtPath", userWT != nullptr ? userWTFile.getFullPathName() : juce::String(), nullptr);
     tree.setProperty ("wtFromSample", userWTFromSample, nullptr);
+    { const juce::ScopedLock sl (sourceTextLock); if (instrumentPath.isNotEmpty()) tree.setProperty ("instPath", instrumentPath, nullptr); }
 }
 
 void K55Processor::restoreSources (const juce::ValueTree& tree)
@@ -974,6 +1025,26 @@ void K55Processor::restoreSources (const juce::ValueTree& tree)
         }
         if (tree.getProperty ("samplePath", "").toString().isEmpty()) sample.reset();
         else if (sf.existsAsFile() && (sample == nullptr || sample->file != sf)) loadSampleFile (sf, err);
+    }
+    const auto instPath = tree.getProperty ("instPath", "").toString();
+    juce::String currentInst;
+    { const juce::ScopedLock sl (sourceTextLock); currentInst = instrumentPath; }
+    if (instPath.isNotEmpty() && (instPath != currentInst || (customInst == nullptr && ! instrumentLoading.load())))
+    {
+        juce::File f (instPath);
+        if (! f.exists())                                              // anderer Rechner: im eigenen Instrumente-Ordner suchen
+        {
+            const auto n = instPath.replaceCharacter ('\\', '/').fromLastOccurrenceOf ("/", false, false);
+            f = getInstrumentFolder().getChildFile (n);
+            if (! f.exists()) f = getInstrumentFolder().getChildFile (n.upToLastOccurrenceOf (".", false, false));
+        }
+        if (f.exists()) loadInstrument (f, false);
+        else
+        {
+            const juce::ScopedLock sl (sourceTextLock);
+            instrumentPath = instPath; instrumentName = {};
+            instrumentMessage = ParamChoices::u8 ("Instrument nicht gefunden: ") + instPath.replaceCharacter ('\\', '/').fromLastOccurrenceOf ("/", false, false);
+        }
     }
     const juce::File wf (tree.getProperty ("wtPath", "").toString());
     if (wf.existsAsFile() && (userWT == nullptr || userWTFile != wf))

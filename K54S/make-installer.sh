@@ -96,7 +96,7 @@ cmake --build "$BUILD" --config Release -j "$(sysctl -n hw.ncpu)"
 for B in "AU/K-54 Synth.component" "VST3/K-54 Synth.vst3" "Standalone/K-54 Synth.app"; do
   if [ ! -d "$ART/$B" ]; then echo "Fehler: $ART/$B wurde nicht gebaut."; exit 1; fi
   # die Aufnahmen (Fluegel, Orchester) muessen im Bundle liegen
-  [ -f "$ART/$B/Contents/Resources/Instrumente/instrumente.k54bank" ] || { echo "Fehler: Instrumente fehlen in $B"; exit 1; }
+  [ -f "$ART/$B/Contents/Resources/Instrumente/instrumente.k54bank" ] && [ -f "$ART/$B/Contents/Resources/Instrumente/klaviere.k54bank" ] || { echo "Fehler: Instrumente fehlen in $B"; exit 1; }
   sign_bundle "$ART/$B"
 done
 

@@ -1,8 +1,10 @@
 #pragma once
 #include <juce_audio_formats/juce_audio_formats.h>
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cmath>
+#include <memory>
 #include <thread>
 #include <vector>
 #include "BinaryData.h"
@@ -41,11 +43,12 @@ struct RealZone
 namespace RealInst
 {
     enum Bank { bNone = -1, bGrand = 0, bUpright, bStrings, bPizz, bViolin, bCello, bBass, bHarp, bFlute, bClarinet, bOboe,
-                bTrumpet, bHorn, bTrombone, bMarimba, bGlock, bRelease, bPedal, numBanks };
+                bTrumpet, bHorn, bTrombone, bMarimba, bGlock, bRelease, bPedal, bSteinB, bKawai, bYamahaUp, bKnight, bHarpsi, numBanks };
     inline const char* bankName (int b)
     {
         static const char* n[] { "grand", "upright", "strings", "pizz", "violin", "cello", "bass", "harp", "flute", "clarinet", "oboe",
-                                 "trumpet", "horn", "trombone", "marimba", "glock", "release", "pedal" };
+                                 "trumpet", "horn", "trombone", "marimba", "glock", "release", "pedal",
+                                 "steinb", "kawai", "yamahaup", "knight", "harpsi" };
         return n[b];
     }
 
@@ -84,13 +87,75 @@ namespace RealInst
             { "Orchester",                  "Streicher",   bStrings, bHorn,     0.9f, 0.45f, false, true,  0.03f, 0.40f, 0.0f, 31, 88 },
             { "Marimba",                    "Zupf & Mallet", bMarimba, bNone,   1.0f, 0.0f,  false, false, 0.0f,  0.70f, 0.0f, 36, 98 },
             { "Glockenspiel",               "Zupf & Mallet", bGlock, bNone,     0.7f, 0.0f,  false, false, 0.0f,  1.80f, 0.0f, 72, 108 },
+            // ab 2.1 (hinten angehaengt, damit alte Projekte ihr Instrument behalten)
+            { "Fl\xc3\xbcgel Steinway B",   "Klavier",     bSteinB,  bNone,     1.0f, 0.0f,  true,  false, 0.0f,  0.16f, 0.0f, 21, 108 },
+            { "Fl\xc3\xbcgel Kawai",        "Klavier",     bKawai,   bNone,     1.0f, 0.0f,  true,  false, 0.0f,  0.16f, 0.0f, 21, 108 },
+            { "Brillanter Fl\xc3\xbcgel",   "Klavier",     bSteinB,  bNone,     1.0f, 0.0f,  true,  false, 0.0f,  0.15f, 4.0f, 21, 108 },
+            { "Klavier Yamaha",             "Klavier",     bYamahaUp, bNone,    1.0f, 0.0f,  true,  false, 0.0f,  0.13f, 0.0f, 24, 100 },
+            { "Klavier Knight",             "Klavier",     bKnight,  bNone,     1.0f, 0.0f,  true,  false, 0.0f,  0.13f, 0.0f, 21, 108 },
+            { "Cembalo",                    "Klavier",     bHarpsi,  bNone,     1.0f, 0.0f,  false, false, 0.0f,  0.14f, 0.0f, 26, 88 },
+            { "Eigenes Instrument",         "Klavier",     bNone,    bNone,     1.0f, 0.0f,  true,  false, 0.0f,  0.16f, 0.0f, 21, 108 },
         };
         return l;
     }
     enum { iGrand = 0, iPop, iFelt, iUpright, iPianoStrings, iStrings, iPizz, iViolin, iCello, iBass, iHarp, iFlute, iClarinet, iOboe,
-           iTrumpet, iHorn, iTrombone, iBrass, iOrchestra, iMarimba, iGlock };
+           iTrumpet, iHorn, iTrombone, iBrass, iOrchestra, iMarimba, iGlock,
+           iSteinB, iKawai, iBrilliant, iYamahaUp, iKnight, iHarpsi, iCustom };
     inline juce::String nameOf (int i) { const auto& l = list(); return juce::String (juce::CharPointer_UTF8 (l[(size_t) juce::jlimit (0, (int) l.size() - 1, i)].name)); }
 }
+
+// ---------------------------------------------------------------------------
+/** Selbst geladenes Instrument (InstrumentImport.h); nach finish() unveraenderlich */
+struct CustomInstrument
+{
+    struct Map { const RealZone* zone = nullptr; int lo = 0, hi = 127, loV = 0, hiV = 127; double root = 60.0; float gain = 1.0f; };
+    juce::String name;
+    juce::File source;
+    std::vector<std::unique_ptr<RealZone>> audio;
+    std::vector<Map> maps;
+    RealInst::Info info { "Eigenes Instrument", "Klavier", RealInst::bNone, RealInst::bNone, 1.0f, 0.0f, true, false, 0.0f, 0.16f, 0.0f, 21, 108 };
+    int numLayers = 1;
+
+    void finish (bool dampers)
+    {
+        info.piano = dampers;                                    // mit Loops: gehaltener Klang, Loslassen beendet ihn immer
+        info.sustained = ! dampers;
+        std::vector<int> tops;
+        int lo = 127, hi = 0;
+        for (auto& m : maps)
+        {
+            if (std::find (tops.begin(), tops.end(), m.hiV) == tops.end()) tops.push_back (m.hiV);
+            lo = juce::jmin (lo, juce::jmax (m.lo, (int) m.root - 6)); hi = juce::jmax (hi, juce::jmin (m.hi, (int) m.root + 6));
+        }
+        numLayers = juce::jmax (1, (int) tops.size());
+        info.lo = juce::jlimit (0, 127, lo); info.hi = juce::jlimit (info.lo, 127, hi);
+        // Lautstaerke angleichen: lauteste Aufnahme um C4 so laut wie der Konzertfluegel bei kraeftigem Anschlag
+        const Map* ref = nullptr;
+        for (auto& m : maps) if (ref == nullptr || std::abs (m.root - 60) + (127 - m.hiV) * 0.5 < std::abs (ref->root - 60) + (127 - ref->hiV) * 0.5) ref = &m;
+        if (ref != nullptr)
+        {
+            const auto& z = *ref->zone; double e = 0.0;
+            const int n = juce::jmin (z.len, (int) (0.6 * z.sampleRate));
+            for (int i = 0; i < n; ++i) { const double x = z.d[(size_t) (i * z.ch)] * (double) z.gain; e += x * x; }
+            const float rms = (float) std::sqrt (e / juce::jmax (1, n)) * ref->gain;
+            const float g = juce::jlimit (0.02f, 60.0f, 0.13f / juce::jmax (1.0e-5f, rms));
+            for (auto& m : maps) m.gain *= g;
+        }
+    }
+    const Map* find (int note, float vel) const noexcept
+    {
+        const int v = juce::jlimit (1, 127, juce::roundToInt (vel * 127.0f));
+        const Map* best = nullptr; double bestD = 1.0e9;
+        for (auto& m : maps)
+        {
+            if (note < m.lo || note > m.hi) continue;
+            const int out = v < m.loV ? m.loV - v : v > m.hiV ? v - m.hiV : 0;
+            const double d = out * 10.0 + std::abs (m.root - note);
+            if (d < bestD) { bestD = d; best = &m; }
+        }
+        return best;
+    }
+};
 
 // ---------------------------------------------------------------------------
 class RealBank : private juce::Thread
@@ -135,7 +200,7 @@ public:
         if (in.piano) ok = waitFor (RealInst::bRelease, ms) && waitFor (RealInst::bPedal, ms) && ok;
         return ok;
     }
-    int layers (int bank) const noexcept { return banks[(size_t) bank].numLayers; }
+    int layers (int bank) const noexcept { return bank < 0 ? 1 : banks[(size_t) bank].numLayers; }
     const RealZone* zone (int bank, int note, int layer) const noexcept
     {
         if (bank < 0 || ! isReady (bank)) return nullptr;
@@ -180,18 +245,22 @@ private:
     {
        #if JUCE_MAC
         // liegt im Bundle: Contents/MacOS/<Programm> -> Contents/Resources/Instrumente
-        juce::MemoryMappedFile file (juce::File::getSpecialLocation (juce::File::currentExecutableFile)
-                                         .getParentDirectory().getSiblingFile ("Resources").getChildFile ("Instrumente/instrumente.k54bank"),
-                                     juce::MemoryMappedFile::readOnly);
-        const char* data = static_cast<const char*> (file.getData());
-        if (data == nullptr || file.getSize() < 16) { DBG ("instrumente.k54bank fehlt im Bundle"); return; }
+        const auto dir = juce::File::getSpecialLocation (juce::File::currentExecutableFile).getParentDirectory().getSiblingFile ("Resources").getChildFile ("Instrumente");
+        juce::MemoryMappedFile f1 (dir.getChildFile ("instrumente.k54bank"), juce::MemoryMappedFile::readOnly),
+                               f2 (dir.getChildFile ("klaviere.k54bank"), juce::MemoryMappedFile::readOnly);
+        const char* files[] { f1.getSize() > 16 ? static_cast<const char*> (f1.getData()) : nullptr, f2.getSize() > 16 ? static_cast<const char*> (f2.getData()) : nullptr };
        #else
-        const char* data = BinaryData::instrumente_k54bank;
+        const char* files[] { BinaryData::instrumente_k54bank, BinaryData::klaviere_k54bank };
        #endif
-        const auto headLen = juce::ByteOrder::littleEndianInt (data + 4);
-        const auto info = juce::JSON::parse (juce::String::fromUTF8 (data + 8, (int) headLen));
-        const char* blob = data + 8 + headLen;
-        auto* list = info["zones"].getArray();
+        struct Source { juce::var info; const char* blob = nullptr; };
+        std::array<Source, 2> sources;
+        for (int k = 0; k < 2; ++k)
+            if (auto* data = files[k])
+            {
+                const auto headLen = juce::ByteOrder::littleEndianInt (data + 4);
+                sources[(size_t) k].info = juce::JSON::parse (juce::String::fromUTF8 (data + 8, (int) headLen));
+                sources[(size_t) k].blob = data + 8 + headLen;
+            }
         while (! threadShouldExit())
         {
             int todo = -1;
@@ -199,16 +268,17 @@ private:
                 if (banks[(size_t) b].wanted && ! banks[(size_t) b].ready) todo = b;
             if (todo < 0) { wait (30); continue; }
             auto& bank = banks[(size_t) todo];
-            std::vector<const juce::var*> jobs;
-            if (list != nullptr)
-                for (auto& z : *list)
-                    if (z["b"].toString() == RealInst::bankName (todo)) jobs.push_back (&z);
+            std::vector<std::pair<const juce::var*, const char*>> jobs;
+            for (auto& src : sources)
+                if (auto* list = src.info["zones"].getArray())
+                    for (auto& z : *list)
+                        if (z["b"].toString() == RealInst::bankName (todo)) jobs.push_back ({ &z, src.blob });
             std::vector<RealZone> done (jobs.size());
             std::atomic<size_t> next { 0 };
             auto work = [&]
             {
                 juce::OggVorbisAudioFormat ogg;
-                for (size_t j = next++; j < jobs.size() && ! threadShouldExit(); j = next++) decode (ogg, *jobs[j], blob, done[j]);
+                for (size_t j = next++; j < jobs.size() && ! threadShouldExit(); j = next++) decode (ogg, *jobs[j].first, jobs[j].second, done[j]);
             };
             {
                 std::vector<std::thread> helpers;                                  // hoechstens 4 Kerne, damit die DAW Luft hat
@@ -278,6 +348,12 @@ public:
     }
 
     void setParams (const RealParams& q) { p = q; }
+    /** nur unter Sperre gegen render() aufrufen (siehe K55Processor::setCustomInstrument) */
+    void setCustom (const CustomInstrument* c, bool stillLoading)
+    {
+        if (c != custom) for (auto& v : voices) if (v.active && v.fromCustom) v.active = false;
+        custom = c; customLoading = stillLoading;
+    }
     int activeVoices() const noexcept { int c = 0; for (auto& v : voices) c += v.active && ! v.noise ? 1 : 0; return c; }
     void allOff (bool hard)
     {
@@ -322,11 +398,11 @@ public:
     }
 
 private:
-    struct Slot { const RealZone* z = nullptr; double pos = 0.0; float gain = 0.0f; };
+    struct Slot { const RealZone* z = nullptr; double pos = 0.0; float gain = 0.0f; double root = 60.0; };
     struct Voice
     {
         Slot s[2];
-        bool active = false, gate = false, piano = false, noise = false, sustained = false, pedalHeld = false;
+        bool active = false, gate = false, piano = false, noise = false, sustained = false, pedalHeld = false, fromCustom = false;
         int note = 0, key = 0;
         float vel = 0.0f, env = 0.0f, atkCoef = 1.0f, relCoef = 0.0f, lpL = 0.0f, lpR = 0.0f, lpCoef = 1.0f, relScale = 1.0f;
         bool attacking = false;
@@ -334,9 +410,9 @@ private:
         juce::uint64 age = 0;
     };
 
-    const RealInst::Info& info() const noexcept { return RealInst::list()[(size_t) juce::jlimit (0, (int) RealInst::list().size() - 1, p.inst)]; }
+    const RealInst::Info& info() const noexcept { return p.inst == RealInst::iCustom && custom != nullptr ? custom->info : RealInst::list()[(size_t) juce::jlimit (0, (int) RealInst::list().size() - 1, p.inst)]; }
 
-    bool loaded() const noexcept { return bank.instrumentReady (p.inst); }
+    bool loaded() const noexcept { return p.inst == RealInst::iCustom ? ! customLoading : bank.instrumentReady (p.inst); }
     void clearWaiting() noexcept { waiting.fill (0.0f); numWaiting = 0; }
 
     void release (Voice& v, float seconds) { v.gate = false; v.attacking = false; v.relCoef = (float) std::exp (-1.0 / (juce::jmax (0.004f, seconds) * 0.33 * sr)); }
@@ -395,7 +471,7 @@ private:
             auto& v = freeVoice();
             v = {};
             v.active = v.noise = v.gate = true;
-            v.s[0] = { z, 0.0, gain };
+            v.s[0] = { z, 0.0, gain, z->root };
             v.env = 1.0f; v.age = ++stamp; v.note = v.key = -1;
         }
     }
@@ -437,6 +513,14 @@ private:
         v.piano = in.piano; v.sustained = in.sustained;
         v.active = v.gate = true;
         const float detune = 1.0f + (rng.nextFloat() - 0.5f) * 0.02f;
+        if (p.inst == RealInst::iCustom)
+        {
+            v.fromCustom = true;
+            if (custom != nullptr)
+                if (auto* m = custom->find (note, vel))
+                    v.s[0] = { m->zone, 0.0, m->gain * detune * juce::Decibels::decibelsToGain ((vel - 0.92f) * (custom->numLayers > 2 ? 14.0f : 24.0f)), m->root };
+            if (v.s[0].z == nullptr) { v = {}; return; }
+        }
         const int bk[2] { in.bankA, in.bankB };
         const float gn[2] { in.gainA, in.gainB };
         for (int k = 0; k < 2; ++k)
@@ -452,8 +536,9 @@ private:
                 if (p.inst == RealInst::iFelt) x = 0.05f + vel * 0.42f;
                 static const float edge4[] { 0.30f, 0.58f, 0.84f }, centre4[] { 0.18f, 0.45f, 0.71f, 0.96f };
                 static const float edge3[] { 0.36f, 0.72f, 9.0f },  centre3[] { 0.2f, 0.55f, 0.92f, 0.92f };
-                const float* e = nl >= 4 ? edge4 : edge3;
-                const float* c = nl >= 4 ? centre4 : centre3;
+                static const float edge2[] { 0.60f, 9.0f },         centre2[] { 0.35f, 0.85f };
+                const float* e = nl >= 4 ? edge4 : nl == 3 ? edge3 : edge2;
+                const float* c = nl >= 4 ? centre4 : nl == 3 ? centre3 : centre2;
                 while (layer < nl - 1 && x > e[layer]) ++layer;
                 g = juce::Decibels::decibelsToGain ((x - c[layer]) * 18.0f);
                 if (p.inst == RealInst::iFelt) g *= 2.6f;
@@ -465,9 +550,10 @@ private:
             }
             v.s[k].z = bank.zone (bk[k], note, layer);
             v.s[k].gain = g * gn[k] * detune;
+            if (v.s[k].z != nullptr) v.s[k].root = v.s[k].z->root;
         }
         // leiser Anschlag klingt runder (nur bei Instrumenten mit einer Aufnahme je Ton)
-        const float bright = bank.layers (in.bankA) > 1 ? 1.0f : juce::jlimit (0.0f, 1.0f, 0.25f + 0.85f * vel);
+        const float bright = (v.fromCustom ? custom->numLayers : bank.layers (in.bankA)) > 1 ? 1.0f : juce::jlimit (0.0f, 1.0f, 0.25f + 0.85f * vel);
         const float fc = juce::jmin (0.45f * (float) sr, 1500.0f * std::pow (14.0f, bright) + 6.0f * 440.0f * std::exp2 (((float) note - 69.0f) / 12.0f));
         v.lpCoef = 1.0f - std::exp (-juce::MathConstants<float>::twoPi * fc / (float) sr);
         const float atk = in.attack * (0.4f + 1.2f * (1.0f - vel)) + p.attack * p.attack * 3.0f;
@@ -518,7 +604,7 @@ private:
         double inc[2] {};
         for (int k = 0; k < 2; ++k)
             if (auto* z = v.s[k].z)
-                inc[k] = z->sampleRate / sr * (v.noise ? 1.0 : std::exp2 (((double) v.note + modSemis - z->root) / 12.0));
+                inc[k] = z->sampleRate / sr * (v.noise ? 1.0 : std::exp2 (((double) v.note + modSemis - v.s[k].root) / 12.0));
         v.played += n / sr;
         for (int s = 0; s < n; ++s)
         {
@@ -598,6 +684,8 @@ private:
     }
 
     RealBank& bank;
+    const CustomInstrument* custom = nullptr;
+    bool customLoading = false;
     RealParams p;
     double sr = 44100.0, vibPhase = 0.0;
     std::array<Voice, numVoices> voices;

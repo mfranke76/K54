@@ -340,6 +340,58 @@ static void browse (const juce::File& dir)
     upd->triggerClick(); pump (400); png (*ed, dir.getChildFile ("update.png"));
 }
 
+// 9) ---- eigene Instrumente: SFZ, Decent Sampler, ZIP, Ordner
+static double pitchOf (const std::vector<float>& x, double sr, double want)
+{
+    const int start = 6000, n = juce::jmin (32768, (int) x.size() - start); double best = -1, bf = 0;
+    for (int h : { 1, 2 })                                       // tiefe Saiten: der 2. Teilton ist oft lauter
+        for (int c = -90; c <= 90; c += 3)
+        {
+            const double f = h * want * std::exp2 (c / 1200.0), w = 6.283185307179586 * f / sr, k = 2 * std::cos (w); double a = 0, b = 0;
+            for (int i = 0; i < n; ++i) { const double t = x[(size_t) (start + i)] * (0.5 - 0.5 * std::cos (6.283185307 * i / n)) + k * a - b; b = a; a = t; }
+            const double e = a * a + b * b - k * a * b; if (e > best) { best = e; bf = f / h; }
+        }
+    return bf;
+}
+static bool waitInst (K55Processor& p) { for (int i = 0; i < 12000 && p.instrumentLoading.load(); ++i) pump (5); return ! p.instrumentLoading.load(); }
+static void playCheck (K55Processor& p, const juce::String& what, std::vector<int> notes)
+{
+    Rig r (p); setP (p, "revSend", 0); setP (p, "realReso", 0); setP (p, "realMech", 0);
+    for (int n : notes) { std::vector<float> x; r.takePeak(); r.secs (1.2, on ({ n }, 0.9f), &x); const float pk = r.takePeak(); r.secs (1.5, off ({ n })); const double want = 440 * std::exp2 ((n - 69) / 12.0), f = pitchOf (x, 48000, want);
+        const double cents = 1200 * std::log2 (f / want); say (pk > 0.03f && pk <= 1.0f && std::abs (cents - 1200 * std::round (cents / 1200)) < 25, what + ": Taste " + juce::String (n) + " " + juce::String (f, 1) + " Hz, Pegel " + juce::String (pk, 2)); }
+}
+static void instruments (const juce::File& dir, const juce::File& realSfz)
+{
+    auto d = dir.getChildFile ("inst"); d.deleteRecursively(); auto smp = d.getChildFile ("Mein Fluegel Samples"); smp.createDirectory();
+    juce::String sfz = "// Test\n#define $VOL 3\n<control> default_path=Mein Fluegel Samples/\n<global> ampeg_release=0.4\n<group> volume=$VOL lovel=1 hivel=80\n", ds = "<DecentSampler><groups><group>";
+    const char* nm[] { "C2", "C3", "C4", "C5" }; const int mid[] { 48, 60, 72, 84 };          // hier zaehlt C3 = 60 (Yamaha/Logic)
+    for (int L = 0; L < 2; ++L)
+    {
+        if (L == 1) sfz << "<group> lovel=81 hivel=127\n";
+        for (int k = 0; k < 4; ++k)
+        {
+            const auto f = smp.getChildFile (juce::String ("Test Piano_") + nm[k] + "_v" + juce::String (L + 1) + ".wav"); makeTone (f, 440 * std::exp2 ((mid[k] - 69) / 12.0), 1.6, 2);
+            const int lo = k == 0 ? 0 : mid[k] - 6, hi = k == 3 ? 127 : mid[k] + 5;
+            sfz << "<region> sample=" << f.getFileName() << " lokey=" << lo << " hikey=" << hi << " pitch_keycenter=" << mid[k] << "\n";
+            ds << "<sample path=\"Mein Fluegel Samples/" << f.getFileName() << "\" rootNote=\"" << mid[k] << "\" loNote=\"" << lo << "\" hiNote=\"" << hi << "\" loVel=\"" << (L ? 81 : 1) << "\" hiVel=\"" << (L ? 127 : 80) << "\"/>";
+        }
+    }
+    sfz << "<region> sample=fehlt.wav key=40\n<region> trigger=release sample=" << "Test Piano_C3_v1.wav key=60\n"; ds << "</group></groups></DecentSampler>";
+    const auto fs = d.getChildFile ("Schimmel Test.sfz"), fd = d.getChildFile ("Schimmel Test.dspreset"); fs.replaceWithText (sfz); fd.replaceWithText (ds);
+    { K55Processor p; p.loadInstrument (fs, true); say (waitInst (p) && p.getInstrumentMessage().isEmpty() && p.getInstrumentName() == "Schimmel Test", "SFZ laden: " + p.getInstrumentName() + " " + p.getInstrumentMessage()); playCheck (p, "SFZ", { 41, 60, 64, 79 });
+      juce::MemoryBlock mb; p.getStateInformation (mb); K55Processor q; q.setStateInformation (mb.getData(), (int) mb.getSize()); playCheck (q, "Projekt mit eigenem Instrument (Export wartet)", { 60 });
+      p.saveUserPreset ("Mein Schimmel", "Klavier"); p.loadFactoryPreset (5); juce::File z; for (auto& f : p.getUserPresets()) if (f.getFileNameWithoutExtension() == "Mein Schimmel") z = f; p.loadUserPreset (z); waitInst (p); playCheck (p, "Eigener Klang mit eigenem Instrument", { 60 }); z.deleteFile();
+      { Rig r (p); r.secs (0.3, on ({ 60, 64 })); p.loadInstrument (fd, true); r.secs (0.3); r.secs (4.0, off ({ 60, 64 })); say (! r.nan && p.voicesActive.load() == 0, "Instrument wechseln, waehrend Tasten klingen"); } }
+    { K55Processor p; p.loadInstrument (fd, true); say (waitInst (p) && p.getInstrumentMessage().isEmpty(), "Decent Sampler laden " + p.getInstrumentMessage()); playCheck (p, "Decent Sampler", { 50, 72 }); }
+    { K55Processor p; p.loadInstrument (smp, true); say (waitInst (p) && p.getInstrumentMessage().isEmpty(), "Ordner laden " + p.getInstrumentMessage()); playCheck (p, "Ordner", { 60, 65 }); std::vector<float> x; Rig r (p); r.secs (1.2, on ({ 60 }, 0.9f), &x); double lowE = 0, a = 0, b = 0; for (size_t i = 6000; i < 40000; ++i) { a += x[i] * std::cos (6.283185307 * 261.63 * (double) i / 48000); b += x[i] * std::sin (6.283185307 * 261.63 * (double) i / 48000); } lowE = std::sqrt (a * a + b * b) / 17000; say (lowE > 0.02, "Ordner: Oktave stimmt (Grundton " + juce::String (lowE, 3) + ")"); }
+    { juce::ZipFile::Builder b; b.addFile (fs, 5, "Paket/Schimmel Test.sfz"); for (auto& f : smp.findChildFiles (juce::File::findFiles, false)) b.addFile (f, 0, "Paket/Mein Fluegel Samples/" + f.getFileName());
+      const auto z = d.getChildFile ("Schimmel Paket.zip"); { juce::FileOutputStream o (z); b.writeToStream (o, nullptr); }
+      K55Processor p; p.loadInstrument (z, true); say (waitInst (p) && p.getInstrumentMessage().isEmpty(), "ZIP laden " + p.getInstrumentMessage()); playCheck (p, "ZIP", { 60 }); }
+    for (auto* n : { "leer.sfz", "kaputt.zip", "murks.dspreset" }) { const auto f = d.getChildFile ("x").getChildFile (n); f.getParentDirectory().createDirectory(); f.replaceWithText ("<region> sample=gibtsnicht.wav key=60"); K55Processor p; p.loadInstrument (f, true); waitInst (p); Rig r (p); r.secs (0.3, on ({ 60 })); say (p.getInstrumentMessage().isNotEmpty() && ! r.nan, juce::String (n) + " wird sauber abgelehnt: " + p.getInstrumentMessage()); }
+    { auto k = d.getChildFile ("kontakt"); k.createDirectory(); k.getChildFile ("Piano.nki").replaceWithText ("x"); K55Processor p; p.loadInstrument (k, true); waitInst (p); say (p.getInstrumentMessage().contains ("Kontakt"), "Kontakt-Paket: " + p.getInstrumentMessage()); }
+    if (realSfz.existsAsFile()) { const auto t0 = juce::Time::getMillisecondCounter(); K55Processor p; p.loadInstrument (realSfz, true); say (waitInst (p) && p.getInstrumentMessage().isEmpty(), "Echtes SFZ-Paket " + p.getInstrumentName() + " in " + juce::String ((int) (juce::Time::getMillisecondCounter() - t0)) + " ms " + p.getInstrumentMessage()); playCheck (p, p.getInstrumentName(), { 28, 45, 60, 76, 96 }); }
+}
+
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI init;
@@ -354,6 +406,7 @@ int main (int argc, char** argv)
     if (want ("torture")) torture();
     if (want ("gui")) gui();
     if (want ("browse")) browse (dir);
+    if (want ("inst")) instruments (dir, argc > 2 ? juce::File (argv[2]) : juce::File());
     if (want ("param")) everyParam (tone);
     std::printf ("%s: %d Fehler\n", bad ? "FEHLER" : "ALLES OK", bad);
     return bad ? 1 : 0;

@@ -158,6 +158,16 @@ const std::vector<FactoryPreset>& getFactoryPresets()
         { "Piano + Pad", "Piano", { REAL (iGrand), { SON, 1 }, { W1, SAW }, { W2, SAW }, { T1, -0.06f }, { T2, 0.07f }, { L1, 0.4f }, { L2, 0.4f }, { CUT, 650 }, { RES, 0.1f }, { ENV, 0.25f }, { FA, 0.8f }, { FD, 2.0f }, { FS, 0.6f },
             { AA, 0.7f }, { AD, 2.0f }, { AS, 0.8f }, { AR, 1.6f }, ANALOG (F_SAMT, 0.8f), { VOL, -13.0f }, { CHM, 0.4f }, { RVS, 0.4f }, { RVZ, 0.8f }, { MODE, POLY } } },
         { "Piano + Strings", "Piano", { REAL (iPianoStrings), { RVS, 0.36f }, { RVZ, 0.75f } } },
+        // ab 2.1: weitere echte Fluegel und Klaviere
+        { "Steinway B Studio", "Piano", { REAL (iSteinB), { RVS, 0.18f }, { RVZ, 0.5f } } },
+        { "Steinway B Konzert", "Piano", { REAL (iSteinB), { RRS, 0.5f }, { RVS, 0.36f }, { RVZ, 0.8f }, { RVD, 0.45f } } },
+        { "Brillanter Fluegel", "Piano", { REAL (iBrilliant), { RVS, 0.2f }, { RVZ, 0.55f } } },
+        { "Kawai Fluegel", "Piano", { REAL (iKawai), { RVS, 0.2f }, { RVZ, 0.55f } } },
+        { "Kawai Jazzclub", "Piano", { REAL (iKawai), { RB, -0.12f }, { RW, 0.75f }, { RVS, 0.14f }, { RVZ, 0.35f }, { RVD, 0.6f } } },
+        { "Yamaha Klavier", "Piano", { REAL (iYamahaUp), { RVS, 0.14f }, { RVZ, 0.35f } } },
+        { "Knight Wohnzimmer", "Piano", { REAL (iKnight), { RMC, 0.6f }, { RVS, 0.12f }, { RVZ, 0.3f } } },
+        { "Knight Rock n Roll", "Piano", { REAL (iKnight), { RB, 0.35f }, { RDY, 0.4f }, { DLM, 0.1f }, { DLT, D_1_16 }, { RVS, 0.1f }, { RVZ, 0.3f } } },
+        { "Cembalo", "Piano", { REAL (iHarpsi), { RVS, 0.26f }, { RVZ, 0.65f } } },
 
         // ============================================================ E-PIANO & KEYS
         { "Tine E-Piano", "E-Piano & Keys", {

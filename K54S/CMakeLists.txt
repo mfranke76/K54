@@ -12,7 +12,7 @@ endif()
 # Windows: Laufzeitbibliothek statisch einbinden (kein extra "Visual C++ Redistributable" noetig)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
-project(K55 VERSION 2.0.1 LANGUAGES C CXX)
+project(K55 VERSION 2.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -63,7 +63,7 @@ juce_add_plugin(K55
 if(APPLE)
     set(K55_BANK "")          # Mac: liegt einmal im Bundle statt je Prozessor-Typ im Programm
 else()
-    set(K55_BANK Resources/bundle/Instrumente/instrumente.k54bank)
+    set(K55_BANK Resources/bundle/Instrumente/instrumente.k54bank Resources/bundle/Instrumente/klaviere.k54bank)
 endif()
 
 if(APPLE)

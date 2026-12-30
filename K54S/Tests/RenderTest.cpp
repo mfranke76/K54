@@ -261,7 +261,7 @@ int main (int argc, char** argv)
             proc.prepareToPlay (sr, block);
         };
         const auto& insts = RealInst::list();
-        for (int i = 0; i < (int) insts.size(); ++i)
+        for (int i = 0; i < (int) insts.size() - 1; ++i)          // das letzte ist das selbst geladene (K55Stress inst)
         {
             onlyReal (i);
             float lo = 100, hi = -100, worst = 0; juce::String lv;

@@ -500,13 +500,13 @@ void K55Main::paint (juce::Graphics& g)
     g.setColour (creamDim.withAlpha (0.75f));
     g.drawText (ParamChoices::u8 ("Version ") + JucePlugin_VersionString + (pianoLoading ? ParamChoices::u8 ("     Instrumente werden geladen …") : juce::String()), f, juce::Justification::centredLeft);
     g.drawText (juce::String (voices) + (voices == 1 ? " Stimme" : " Stimmen"), statusArea, juce::Justification::centredLeft);
-    g.drawText (ParamChoices::u8 ("Flügel: Salamander Grand V3, A. Holm, CC BY 3.0     Orchester: VSCO 2 CE, CC0"), f.withTrimmedRight (14), juce::Justification::centredRight);
+    g.drawText (ParamChoices::u8 ("Flügel: Salamander Grand V3, A. Holm, CC BY 3.0     Weitere: VCSL und VSCO 2 CE, CC0"), f.withTrimmedRight (14), juce::Justification::centredRight);
 }
 
 // --------------------------------------------------------------- Drag & Drop (Finder / DAW)
 bool K55Main::isInterestedInFileDrag (const juce::StringArray& files)
 {
-    for (auto& f : files) if (isAudioFile (f)) return true;
+    for (auto& f : files) if (isAudioFile (f) || InstrumentImport::canOpen (juce::File (f))) return true;
     return false;
 }
 
@@ -529,6 +529,13 @@ void K55Main::fileDragExit (const juce::StringArray&)
 void K55Main::filesDropped (const juce::StringArray& files, int x, int y)
 {
     samplePanel.setDragHighlight (0);
+    for (auto& f : files)
+        if (InstrumentImport::canOpen (juce::File (f)))                 // ganzes Instrument
+        {
+            proc.loadInstrument (juce::File (f), true);
+            setPage (7);
+            return;
+        }
     for (auto& f : files)
         if (isAudioFile (f))
         {
