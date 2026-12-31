@@ -34,13 +34,17 @@ for path in map(os.path.abspath, sys.argv[1:]):
     say(np.isfinite(a).all() and pk <= 1.0, "keine Fehlwerte, keine Uebersteuerung")
     inst = next(k for k in names if k in ("instrument", "instrument_type", "instrument_sound")) if any(k in names for k in ("instrument", "instrument_type", "instrument_sound")) else None
     if inst:
-        par = p.parameters[inst]; silent = []
+        par = p.parameters[inst]; silent = []; slow = (0, '')
         for v in list(par.valid_values):
             if str(v) == "Eigenes Instrument" or str(v).isdigit(): continue      # ohne geladene Datei still
-            setattr(p, inst, v); p([], duration=0.1, sample_rate=SR); time.sleep(0.8)      # wie live: umschalten, dann spielen
-            b = p(notes([72, 60, 48]), duration=1.2, sample_rate=SR)
-            if np.abs(b).max() < 0.01: silent.append(str(v))
-        say(not silent, f"{len(par.valid_values)} Instrumente gespielt, stumm: {silent or 'keins'}")
+            setattr(p, inst, v); t0 = time.time(); peak = 0
+            while time.time() - t0 < 12:                     # wie live: umschalten, laden lassen, spielen; Ladezeit messen
+                p([], duration=0.1, sample_rate=SR); time.sleep(0.25)
+                peak = np.abs(p(notes([72, 60, 48]), duration=1.2, sample_rate=SR)).max()
+                if peak >= 0.01: break
+            slow = max(slow, (time.time() - t0, str(v)))
+            if peak < 0.01: silent.append(str(v))
+        say(not silent, f"{len(par.valid_values)} Instrumente gespielt, stumm: {silent or 'keins'}, laengstes Laden {slow[0]:.1f} s ({slow[1]})")
     else: print("     Parameter:", [k for k in names if "inst" in k])
     # Zustand speichern und in eine zweite Instanz laden
     if inst: setattr(p, inst, next(v for v in par.valid_values if 'Steinway' in str(v)))
