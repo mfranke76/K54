@@ -165,7 +165,14 @@ chmod +x "$DMGDIR/K-54 Synth deinstallieren.command"
 # ---------- DMG
 echo "==> DMG erstellen"
 rm -f "$DMG"
-hdiutil create -volname "K-54 Synth $VERSION" -srcfolder "$DMGDIR" -ov -format UDZO "$DMG" >/dev/null
+# Groesse selbst vorgeben: die Automatik von hdiutil legt das Abbild manchmal zu klein an ("No space left on device")
+df -h "$DMGDIR" | tail -1
+SIZE_MB=$(( $(du -sm "$DMGDIR" | cut -f1) + 60 ))
+for TRY in 1 2 3; do
+  hdiutil create -volname "K-54 Synth $VERSION" -srcfolder "$DMGDIR" -size "${SIZE_MB}m" -fs HFS+ -ov -format UDZO "$DMG" >/dev/null && break
+  [ "$TRY" = 3 ] && exit 1
+  SIZE_MB=$(( SIZE_MB + 100 )); sleep 5
+done
 
 if [ -n "$K54_SIGN_APP" ]; then
   codesign --force --timestamp --sign "$K54_SIGN_APP" "$DMG"
