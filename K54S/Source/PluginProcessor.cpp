@@ -1006,6 +1006,7 @@ void K55Processor::writeSourceInfo (juce::ValueTree& tree) const
     tree.setProperty ("samplePath", sample != nullptr ? sample->file.getFullPathName() : juce::String(), nullptr);
     tree.setProperty ("wtPath", userWT != nullptr ? userWTFile.getFullPathName() : juce::String(), nullptr);
     tree.setProperty ("wtFromSample", userWTFromSample, nullptr);
+    tree.setProperty ("cleanKeys", 1, nullptr);
     { const juce::ScopedLock sl (sourceTextLock); if (instrumentPath.isNotEmpty()) tree.setProperty ("instPath", instrumentPath, nullptr); }
 }
 
@@ -1099,6 +1100,8 @@ bool K55Processor::loadUserPreset (const juce::File& file)
         if (child.hasType ("PARAM") && ! ParamID::isGlobalParam (child["id"].toString()))
             if (auto* p = apvts.getParameter (child["id"].toString()))
                 p->setValueNotifyingHost (p->convertTo0to1 ((float) child["value"]));
+    if (! tree.hasProperty ("cleanKeys"))                        // vor 2.1.1 war das Tasten- und Pedalgeraeusch ab Werk an
+        if (auto* p = apvts.getParameter (ParamID::realMech)) p->setValueNotifyingHost (0.0f);
     restoreSources (tree);
     presetTrim = (float) tree.getProperty ("presetTrim", 0.0f);
     presetName = tree.getProperty ("presetName", file.getFileNameWithoutExtension()).toString();
@@ -1144,6 +1147,8 @@ void K55Processor::setStateInformation (const void* data, int sizeInBytes)
                         if (auto* p = safe.get()) p->midiLearn.fromValueTree (copyLearn, false);
                     });
             }
+            if (! tree.hasProperty ("cleanKeys"))                // vor 2.1.1 war das Tasten- und Pedalgeraeusch ab Werk an
+                if (auto mech = tree.getChildWithProperty ("id", ParamID::realMech); mech.isValid()) mech.setProperty ("value", 0.0f, nullptr);
             apvts.replaceState (tree);
             auto copy = tree.createCopy();
             if (juce::MessageManager::getInstance()->isThisTheMessageThread())

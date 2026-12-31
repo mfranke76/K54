@@ -463,7 +463,7 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
     p.push_back (std::make_unique<P> (ParameterID { ParamID::realAttack, v }, "Instrument Attack", unit(), 0.0f, pct));
     p.push_back (std::make_unique<P> (ParameterID { ParamID::realRelease, v },"Instrument Release", unit(), 0.5f, pct));
     p.push_back (std::make_unique<P> (ParameterID { ParamID::realReso, v },   "Piano Resonance", unit(), 0.45f, pct));
-    p.push_back (std::make_unique<P> (ParameterID { ParamID::realMech, v },   "Piano Mechanics", unit(), 0.4f, pct));
+    p.push_back (std::make_unique<P> (ParameterID { ParamID::realMech, v },   "Piano Mechanics", unit(), 0.0f, pct));
     p.push_back (std::make_unique<P> (ParameterID { ParamID::realWidth, v },  "Instrument Width", unit(), 0.6f, pct));
 
     return { p.begin(), p.end() };

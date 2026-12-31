@@ -52,7 +52,7 @@ def piano(bank, files, step, vels, qs, lens):
         bad = 0
         for m in keep:
             x = onset(load(files[L][m]), .02 if L else .03); bad += abs(tun[m]) > .3
-            x = sosfiltfilt(butter(2, max(20, 440 * 2 ** ((m - 69) / 12) * .5) / (SR / 2), 'high', output='sos'), x, axis=0)     # Rumpeln weg
+            x = quiet(x, m)                                      # Klopfen, Rumpeln und Stoesse weg
             s = seconds(m) * lens[L]; x = fade(x[:int(s * SR)], s * .5)
             x *= 10 ** ((target(m, vel) - loud(x)) / 20)
             add(bank, m, x, L, tune=tun[m], q=q)
@@ -74,7 +74,7 @@ for p in glob.glob(Z + 'Harpsichord, French/Sustains/*.wav'):
 last = -9
 for m in sorted(h):
     if m - last < 3: continue
-    last = m; x = onset(load(h[m]), .03); t, c = fine_tune(x, m); s = float(np.interp(m, [26, 60, 86], [5, 3.6, 2.0])); x = fade(x[:int(s * SR)], s * .5)
+    last = m; x = onset(load(h[m]), .03); t, c = fine_tune(x, m); x = quiet(x, m); s = float(np.interp(m, [26, 60, 86], [5, 3.6, 2.0])); x = fade(x[:int(s * SR)], s * .5)
     x *= 10 ** ((target(60, .75) - loud(x)) / 20); add('harpsi', m, x, 0, tune=use(t, c), q=1.4); print(f'  harpsi {m} tune {t:+.2f} ({c:.2f})')
 j = json.dumps(dict(sampleRate=SR, zones=zones), separators=(',', ':')).encode()
 open(TARGET, 'wb').write(b'K54B' + struct.pack('<I', len(j)) + j + blob)

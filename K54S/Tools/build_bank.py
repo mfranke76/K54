@@ -7,7 +7,8 @@ Aufruf: build_bank.py <Ordner mit velocity3 ...> <VSCO-2-CE> <Ziel.k54bank>
 Format: "K54B" | uint32 Laenge | JSON-Verzeichnis | OGG-Dateien hintereinander"""
 import sys, os, re, json, struct, subprocess, tempfile, glob
 import numpy as np, soundfile as sf
-from scipy.signal import resample_poly, fftconvolve, butter, sosfiltfilt
+from scipy.signal import resample_poly, fftconvolve, butter, sosfiltfilt, sosfilt, stft, istft
+from scipy.ndimage import median_filter
 SAL, VSCO, OUT = sys.argv[1:4]
 SR = 44100
 PC = dict(C=0, D=2, E=4, F=5, G=7, A=9, B=11)
@@ -65,6 +66,22 @@ def find_loop(x, lo=0.9, xf=0.18):
     return y, s, e, q
 def fade(x, sec):
     n = min(len(x), int(sec * SR)); x = x.copy(); x[-n:] *= (np.cos(np.linspace(0, np.pi, n)) * .5 + .5)[:, None]; return x
+def quiet(x, note):
+    """Stoergeraeusche aus angeschlagenen Toenen nehmen (ab 2.1.1):
+    1. alles deutlich unter dem Grundton weg (Klopfen von Taste, Pedal und Boden, Raumrumpeln)
+    2. Stoesse im ausklingenden Ton: was ploetzlich lauter ist als kurz davor und danach, wird auf den Verlauf der Saite zurueckgenommen"""
+    f0 = 440 * 2 ** ((note - 69) / 12)
+    x = sosfilt(butter(4, min(1500, max(22, .7 * f0)) / (SR / 2), 'high', output='sos'), x, axis=0)
+    N, H = 4096, 512
+    if len(x) < N * 3: return x
+    f, t, S = stft(x.T, SR, nperseg=N, noverlap=N - H, boundary='even')
+    M = np.abs(S).mean(0) + 1e-9
+    G = np.minimum(1, 1.25 * median_filter(M, size=(1, 61), mode='nearest') / M)     # Mitte ueber 0,7 s
+    G = np.maximum(G, .02)
+    m = np.clip((t - .22) / .12, 0, 1)                      # der Anschlag bleibt unberuehrt
+    G = 1 + (G - 1) * m
+    _, y = istft(S * G, SR, nperseg=N, noverlap=N - H, boundary=True)
+    y = y.T[:len(x)]; return np.pad(y, ((0, len(x) - len(y)), (0, 0)))
 blob, zones = bytearray(), []
 def add(bank, note, x, layer=0, loop=None, tune=0.0, q=2.0, mono=False, peak=None):
     if mono: x = x.mean(1, keepdims=True)
@@ -83,6 +100,7 @@ for li, v in enumerate((15, 11, 7, 3)):
     for p in sorted(glob.glob(f'{SAL}/velocity{v}/package/audio/*.ogg')):
         n = midi(re.sub(r'v\d+\.ogg', '', os.path.basename(p)))
         x = onset(load(p), 0.01 if v > 5 else 0.02)
+        x = quiet(x, n)
         sec = np.interp(n, [21, 36, 48, 60, 72, 84, 96, 108], [11, 10.5, 9, 7.5, 5.5, 3.6, 2.0, 1.2]) * (1, .95, .85, .7)[li]
         x = fade(x[:int(sec * SR)], sec * .45)
         add('grand', n, x, L, q=(2.2, 2.0, 1.4, 1.0)[li])
@@ -117,7 +135,7 @@ def struck(bank, folder, rx, off, secs, mono=False, q=1.5, keep=lambda n: True, 
     for p, n in vs(folder, rx, off):
         if not keep(n): continue
         x = onset(load(p), 0.02); t, c = fine_tune(x, n)
-        x = clean(x, n) if bank in ('bass', 'pizz') else x
+        x = clean(x, n) if bank in ('bass', 'pizz') else quiet(x, n)
         x = fade(x[:int(secs(n) * SR)], secs(n) * .5)
         x *= ref / np.abs(x).max()
         print(f'  {bank} {n} L{layer} tune {t:+.2f} ({c:.2f}) {len(x)/SR:.1f}s')
@@ -141,7 +159,7 @@ struck('harp', 'Strings/Harp', r'KSHarp_([A-G]#?\d)_', 0, lambda n: np.interp(n,
 struck('marimba', 'Percussion/Marimba', r'_([A-G]#?\d)_loud', 12, lambda n: np.interp(n, [41, 96], [2.0, .6]), mono=True)
 struck('glock', 'Percussion/Glock', r'medium_([A-G]#?\d)', 12, lambda n: 3.0, mono=True)
 for L, d in enumerate(('pp', 'mf', 'f')):
-    struck('upright', 'Keys/Upright Nr1', rf'UR1_([A-G]#?\d)_{d}_RR1', 0, lambda n: np.interp(n, [24, 60, 103], [6, 4.5, 1.2]) * (.75, .9, 1)[L], q=1.0, layer=L, ref=(.17, .32, .6)[L])
+    struck('upright', 'Keys/Upright Nr1', rf'UR1_([A-G]#?\d)_{d}_RR1', 0, lambda n: np.interp(n, [24, 60, 103], [6, 4.5, 1.2]) * (.75, .9, 1)[L], q=1.0, layer=L, keep=lambda n: L or n < 96, ref=(.17, .32, .6)[L])
 j = json.dumps(dict(sampleRate=SR, zones=zones), separators=(',', ':')).encode()
 open(OUT, 'wb').write(b'K54B' + struct.pack('<I', len(j)) + j + blob)
 tot = {}

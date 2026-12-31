@@ -2,6 +2,10 @@ K-54 Synth 2.1 · Keller54 · by Frank E. (Beta)
 
 Aus dem K-54 S wird der K-54 Synth. Deine Presets, Samples und Projekte bleiben erhalten, die alte Version wird beim Installieren ersetzt.
 
+Neu in 2.1.1 – saubere Klaviere:
+- Klopfen, Rumpeln und Fußgeräusche sind aus den Aufnahmen aller Flügel und Klaviere entfernt, auch bei Cembalo, Harfe, Marimba und Glockenspiel
+- Das Geräusch von Tasten und Pedal ist bei allen Klängen aus. Wer es mag, dreht unter Instrumente den Regler „Mechanik“ auf
+
 Neu in 2.1 – mehr Flügel und eigene Instrumente:
 - Sieben neue Kacheln bei den Klavieren: Flügel Steinway B, Flügel Kawai, Brillanter Flügel, Klavier Yamaha, Klavier Knight, Cembalo und dein eigenes Instrument
 - Ganze Instrumente laden: SFZ, Decent Sampler, ZIP oder ein Ordner mit Aufnahmen. So kannst du zum Beispiel einen Schimmel-Flügel aus dem Netz selbst laden. Einfach ins Fenster ziehen

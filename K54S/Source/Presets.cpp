@@ -118,7 +118,6 @@
 #define RA   "realAttack"
 #define RR   "realRelease"
 #define RRS  "realReso"
-#define RMC  "realMech"
 #define RW   "realWidth"
 enum { F_KLASSIK = 0, F_FETT, F_SAMT, F_ACID, F_BISS };
 enum { E_DIGITAL = 0, E_ANALOG };
@@ -149,12 +148,12 @@ const std::vector<FactoryPreset>& getFactoryPresets()
         // ============================================================ KLAVIER (echter Fluegel, 4 Anschlagstaerken)
         { "Konzertfluegel", "Piano", { REAL (iGrand), { RVS, 0.26f }, { RVZ, 0.62f }, { RVD, 0.45f } } },
         { "Klassik Pianissimo", "Piano", { REAL (iGrand), { RB, -0.3f }, { RDY, 0.75f }, { RRS, 0.6f }, { RL, 1.0f }, { RVS, 0.36f }, { RVZ, 0.75f }, { RVD, 0.6f } } },
-        { "Pop Piano Bright", "Piano", { REAL (iPop), { RB, 0.1f }, { RDY, 0.45f }, { RRS, 0.25f }, { RMC, 0.2f }, { RVS, 0.13f }, { RVZ, 0.42f } } },
+        { "Pop Piano Bright", "Piano", { REAL (iPop), { RB, 0.1f }, { RDY, 0.45f }, { RRS, 0.25f }, { RVS, 0.13f }, { RVZ, 0.42f } } },
         { "Ballade Piano", "Piano", { REAL (iGrand), { RB, -0.12f }, { RRS, 0.6f }, { RR, 0.6f }, { CHM, 0.08f }, { DLM, 0.08f }, { DLT, D_1_4 }, { RVS, 0.42f }, { RVZ, 0.8f }, { RVD, 0.5f } } },
         { "Grand Oktaven", "Piano", { REAL (iGrand), { SON, 1 }, { RB, 0.15f }, { RL, -5.0f }, { W1, PNO }, { O1, R4 }, { L1, 0.5f }, { L2, 0.0f }, { CUT, 16000 }, { RES, 0.0f }, { ENV, 0.0f }, { DRV, 0.0f }, { DRF, 0.0f },
             { AA, 0.001f }, { AD, 10.0f }, { AS, 1.0f }, { AR, 0.3f }, { VA, 0.8f }, { FTY, LP12 }, { VOL, -8.0f }, { RVS, 0.25f }, { MODE, POLY } } },
-        { "Honky Tonk", "Piano", { REAL (iUpright), { RB, 0.35f }, { RMC, 0.6f }, { CHM, 0.4f }, { CHR, 0.1f }, { CHD, 0.35f }, { RVS, 0.12f }, { RVZ, 0.35f } } },
-        { "Lo-Fi Felt Piano", "Piano", { REAL (iFelt), { RMC, 0.85f }, { RRS, 0.5f }, { CHM, 0.18f }, { RVS, 0.24f }, { RVZ, 0.5f }, { RVD, 0.7f } } },
+        { "Honky Tonk", "Piano", { REAL (iUpright), { RB, 0.35f }, { CHM, 0.4f }, { CHR, 0.1f }, { CHD, 0.35f }, { RVS, 0.12f }, { RVZ, 0.35f } } },
+        { "Lo-Fi Felt Piano", "Piano", { REAL (iFelt), { RRS, 0.5f }, { CHM, 0.18f }, { RVS, 0.24f }, { RVZ, 0.5f }, { RVD, 0.7f } } },
         { "Piano + Pad", "Piano", { REAL (iGrand), { SON, 1 }, { W1, SAW }, { W2, SAW }, { T1, -0.06f }, { T2, 0.07f }, { L1, 0.4f }, { L2, 0.4f }, { CUT, 650 }, { RES, 0.1f }, { ENV, 0.25f }, { FA, 0.8f }, { FD, 2.0f }, { FS, 0.6f },
             { AA, 0.7f }, { AD, 2.0f }, { AS, 0.8f }, { AR, 1.6f }, ANALOG (F_SAMT, 0.8f), { VOL, -13.0f }, { CHM, 0.4f }, { RVS, 0.4f }, { RVZ, 0.8f }, { MODE, POLY } } },
         { "Piano + Strings", "Piano", { REAL (iPianoStrings), { RVS, 0.36f }, { RVZ, 0.75f } } },
@@ -165,7 +164,7 @@ const std::vector<FactoryPreset>& getFactoryPresets()
         { "Kawai Fluegel", "Piano", { REAL (iKawai), { RVS, 0.2f }, { RVZ, 0.55f } } },
         { "Kawai Jazzclub", "Piano", { REAL (iKawai), { RB, -0.12f }, { RW, 0.75f }, { RVS, 0.14f }, { RVZ, 0.35f }, { RVD, 0.6f } } },
         { "Yamaha Klavier", "Piano", { REAL (iYamahaUp), { RVS, 0.14f }, { RVZ, 0.35f } } },
-        { "Knight Wohnzimmer", "Piano", { REAL (iKnight), { RMC, 0.6f }, { RVS, 0.12f }, { RVZ, 0.3f } } },
+        { "Knight Wohnzimmer", "Piano", { REAL (iKnight), { RVS, 0.12f }, { RVZ, 0.3f } } },
         { "Knight Rock n Roll", "Piano", { REAL (iKnight), { RB, 0.35f }, { RDY, 0.4f }, { DLM, 0.1f }, { DLT, D_1_16 }, { RVS, 0.1f }, { RVZ, 0.3f } } },
         { "Cembalo", "Piano", { REAL (iHarpsi), { RVS, 0.26f }, { RVZ, 0.65f } } },
 
@@ -718,7 +717,7 @@ const std::vector<FactoryPreset>& getFactoryPresets()
 
         // ============================================================ 2.0: normale Instrumente
         { "Studio Fluegel trocken", "Piano", { REAL (iGrand), { RVS, 0.05f }, { RVZ, 0.25f }, { RRS, 0.3f } } },
-        { "Filz-Klavier nah", "Piano", { REAL (iFelt), { RMC, 1.0f }, { RB, 0.12f }, { RVS, 0.1f }, { RVZ, 0.4f } } },
+        { "Filz-Klavier nah", "Piano", { REAL (iFelt), { RB, 0.12f }, { RVS, 0.1f }, { RVZ, 0.4f } } },
         { "Altes Klavier", "Piano", { REAL (iUpright), { RVS, 0.16f }, { RVZ, 0.42f } } },
         { "Kino Klavier", "Piano", { REAL (iFelt), { RRS, 0.8f }, { RR, 0.75f }, { DLM, 0.18f }, { DLT, D_1_4 }, { DLF, 0.45f }, { RVS, 0.6f }, { RVZ, 0.92f }, { RVD, 0.55f } } },
 
